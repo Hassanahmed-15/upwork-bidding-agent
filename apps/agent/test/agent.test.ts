@@ -262,6 +262,16 @@ describe('content sanitisation', () => {
   });
 });
 
+describe('job brief limits', () => {
+  it('clamps text after post-processing so saves are never rejected', async () => {
+    const { clampBrief } = await import('../src/agents/analyst');
+    const { JobAnalysisOutputSchema } = await import('@uba/shared');
+    const long = 'x'.repeat(400);
+    const brief = clampBrief({ client_wants: long + long, required_pages: [long], features: [], technical_requirements: [], difficulty: 'medium', estimated_hours: 10, estimated_time: long, risks: [], missing_information: [], suggested_bid_amount: 150, suggested_bid_type: 'fixed', suggested_bid_rationale: long, suggested_timeline: long, demo_notes: long });
+    expect(JobAnalysisOutputSchema.safeParse(brief).success).toBe(true);
+  });
+});
+
 describe('demo plan normalisation', () => {
   it('ensures a home page, dedupes paths and caps sizes', () => {
     const plan = DemoPlanSchema.parse({

@@ -104,10 +104,10 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
       if (bid != null) {
         out.suggested_bid_amount = bid;
         out.suggested_bid_type = job.job_type === 'hourly' ? 'hourly' : 'fixed';
-        out.suggested_bid_rationale = `${out.suggested_bid_rationale} (Model gave no figure; derived from the posted budget.)`.trim();
+        out.suggested_bid_rationale = `${out.suggested_bid_rationale.slice(0, 220)} (Derived from the posted budget.)`.trim();
       }
     }
-    return out;
+    return clampBrief(out);
   });
   await ctx.keepAlive();
 
@@ -140,6 +140,25 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
     links: [{ label: 'Open in dashboard', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }],
   });
   return { outcome: 'awaiting_approval' };
+}
+
+/** Enforce the schema's text limits after any post-processing, so a save can never be rejected. */
+export function clampBrief(a: JobAnalysisOutput): JobAnalysisOutput {
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+  const list = (xs: string[]) => xs.slice(0, 8).map((x) => cut(x, 200));
+  return {
+    ...a,
+    client_wants: cut(a.client_wants, 600),
+    required_pages: list(a.required_pages),
+    features: list(a.features),
+    technical_requirements: list(a.technical_requirements),
+    estimated_time: cut(a.estimated_time, 80),
+    risks: list(a.risks),
+    missing_information: list(a.missing_information),
+    suggested_bid_rationale: cut(a.suggested_bid_rationale, 300),
+    suggested_timeline: cut(a.suggested_timeline, 80),
+    demo_notes: cut(a.demo_notes, 300),
+  };
 }
 
 /**
