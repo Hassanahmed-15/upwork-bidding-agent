@@ -1,0 +1,27 @@
+{
+  "name": "upwork-bidding-agent",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Personal AI-powered Upwork bidding agent: job discovery, analysis, approval-gated demo builds, QA and proposal drafting.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev:dashboard": "npm run dev -w @uba/dashboard",
+    "build:dashboard": "npm run build -w @uba/dashboard",
+    "agent": "npm run start -w @uba/agent --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present && npm run test:db",
+    "test:db": "vitest run --root supabase/tests"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

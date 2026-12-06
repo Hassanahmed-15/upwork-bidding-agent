@@ -1,0 +1,34 @@
+{
+  "name": "@uba/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "preview": "npm run build && wrangler pages dev out --port 8788",
+    "deploy": "npm run build && wrangler pages deploy out --project-name ${CF_PAGES_PROJECT:-upwork-bidding-dashboard} --branch main",
+    "typecheck": "tsc -p tsconfig.json && tsc -p functions/tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "@uba/shared": "*",
+    "hono": "^4.13.23",
+    "lucide-react": "^1.88.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  }
+}

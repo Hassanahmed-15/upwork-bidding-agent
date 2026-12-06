@@ -1,0 +1,94 @@
+/**
+ * Default portfolio seeded for a new user. Descriptions are taken from each site's
+ * own title/meta description (fetched during setup); edit them in Settings.
+ */
+export interface PortfolioItem {
+  title: string;
+  url: string;
+  description: string;
+  tags: string[];
+}
+
+export const DEFAULT_PORTFOLIO: PortfolioItem[] = [
+  {
+    title: 'Supernotes',
+    url: 'https://supernotes.ai',
+    description: 'SaaS product site for a video meeting capture tool that cuts meetings into shareable clips.',
+    tags: ['saas', 'startup', 'ai', 'product', 'landing page', 'marketing site', 'b2b', 'video'],
+  },
+  {
+    title: '13A Law Chambers',
+    url: 'https://13alawchambers.com',
+    description: 'Website for a shared chambers of Supreme Court advocates in Islamabad.',
+    tags: ['law firm', 'legal', 'professional services', 'corporate', 'business website', 'attorney'],
+  },
+  {
+    title: 'New Varioum',
+    url: 'https://newvarioum.com',
+    description: 'Client website (add a description in Settings so it can be matched to jobs).',
+    tags: ['business website'],
+  },
+  {
+    title: '2a2i Optical Battery Sorter',
+    url: 'https://2a2i.co.uk',
+    description: 'Product site for an industrial battery-sorting machine built in Britain.',
+    tags: ['industrial', 'manufacturing', 'product', 'b2b', 'engineering', 'technology', 'corporate', 'uk'],
+  },
+  {
+    title: 'Raeha (demo)',
+    url: 'https://raeha-demo.vercel.app/',
+    description: 'Personal brand site for a speaker, coach, attorney and creator, with booking.',
+    tags: ['personal brand', 'coach', 'speaker', 'portfolio', 'booking', 'consultant', 'attorney', 'next.js'],
+  },
+  {
+    title: 'TomTom Eats',
+    url: 'https://tomtom-eats.vercel.app/',
+    description: 'Restaurant site for a Bangkok street food spot in Stockholm, with menu and opening hours.',
+    tags: ['restaurant', 'food', 'cafe', 'menu', 'hospitality', 'local business', 'next.js'],
+  },
+  {
+    title: 'AI Stylist demo',
+    url: 'https://ai-stylist-demo-alpha.vercel.app/',
+    description: 'AI web app: upload a photo, get body shape and colour-season analysis with outfit suggestions.',
+    tags: ['ai', 'web app', 'fashion', 'image upload', 'saas', 'next.js', 'personalisation'],
+  },
+  {
+    title: 'Urban Threads virtual fitting room',
+    url: 'https://frontend-henna-iota-17.vercel.app/',
+    description: 'Fashion e-commerce front end with a virtual fitting room.',
+    tags: ['ecommerce', 'fashion', 'retail', 'virtual try-on', 'shop', 'web app', 'react'],
+  },
+  {
+    title: 'Carry Less (Wix Studio)',
+    url: 'https://hassankzr2006.wixstudio.com/carry-less',
+    description: 'Wix Studio website.',
+    tags: ['wix', 'wix studio', 'no-code'],
+  },
+  {
+    title: 'Dual Occupancy Brisbane (Wix Studio)',
+    url: 'https://hassankzr2006.wixstudio.com/dual-occupancy',
+    description: 'Lead-generation landing page for a Brisbane dual-occupancy builder with a free block check form.',
+    tags: ['wix', 'wix studio', 'real estate', 'construction', 'lead generation', 'landing page', 'property', 'australia'],
+  },
+];
+
+/**
+ * Rank portfolio items for a job by tag/keyword overlap. Returns at most `limit`
+ * items that actually match; never pads with irrelevant links.
+ */
+export function matchPortfolio<T extends PortfolioItem>(items: T[], jobText: string, limit = 3): { item: T; score: number; matched: string[] }[] {
+  const text = jobText.toLowerCase();
+  const scored = items.map((item) => {
+    const matched = item.tags.filter((tag) => {
+      const t = tag.toLowerCase();
+      return t.length > 2 && new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i').test(text);
+    });
+    const descWords = item.description
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 5);
+    const descHits = descWords.filter((w) => text.includes(w)).length;
+    return { item, score: matched.length * 3 + descHits, matched };
+  });
+  return scored.filter((s) => s.score >= 3).sort((a, b) => b.score - a.score).slice(0, limit);
+}

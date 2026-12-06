@@ -1,0 +1,17 @@
+{
+  "brand": "Brightsmile Dental",
+  "tagline": "Gentle, modern dentistry",
+  "description": "Template sample content. The Demo Builder replaces this file for every demo.",
+  "theme": "light",
+  "colors": { "brand": "#0f766e", "brandContrast": "#ffffff", "accent": "#f59e0b", "accentContrast": "#111827" },
+  "fonts": {
+    "heading": "'Plus Jakarta Sans'",
+    "body": "'Inter'",
+    "googleFontsHref": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+  },
+  "nav": [{ "label": "Home", "href": "/" }, { "label": "Services", "href": "/services" }],
+  "cta": { "label": "Book a visit", "href": "/#contact" },
+  "contact": { "email": "hello@example.com", "phone": "+1 (555) 010-2040", "address": "120 Market Street", "hours": "Mon to Fri, 8am to 6pm" },
+  "footer": { "blurb": "Sample template content.", "note": "Concept demo." },
+  "images": []
+}

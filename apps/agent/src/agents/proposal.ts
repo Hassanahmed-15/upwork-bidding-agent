@@ -1,0 +1,138 @@
+/**
+ * Proposal Writer. Drafts only: proposals are never submitted automatically.
+ * WRITING_PROPOSAL -> READY_FOR_REVIEW
+ */
+import { enforceProposalStyle, formatBudget, matchPortfolio, ProposalOutputSchema, removeDashes, type ProposalOutput } from '@uba/shared';
+import type { JobBundle } from '../core/api';
+import { activity, dashboardLink, llmOpts, model, withRun, type AgentContext } from '../core/context';
+import { PROMPTS, wrapUntrusted } from '../llm/prompts';
+
+export interface ProposalDraft {
+  body: string;
+  portfolio: { title: string; url: string }[];
+  bidAmount: number | null;
+  bidType: 'fixed' | 'hourly';
+  timeline: string;
+  styleReport: { fixes: string[]; warnings: string[]; wordCount: number };
+}
+
+const URL_RE = /https?:\/\/[^\s)>\]]+/g;
+
+/** Deterministic guarantees on top of the LLM draft. */
+export function finaliseProposal(raw: string, opts: { demoUrl: string | null; allowedUrls: string[]; portfolio: { title: string; url: string }[] }): { text: string; fixes: string[] } {
+  const fixes: string[] = [];
+  let text = removeDashes(raw);
+  const allowed = new Set([...opts.allowedUrls, ...(opts.demoUrl ? [opts.demoUrl] : [])].map((u) => u.replace(/\/+$/, '')));
+  text = text.replace(URL_RE, (u) => {
+    const clean = u.replace(/[.,;:!?]+$/, '');
+    const trailing = u.slice(clean.length);
+    if (allowed.has(clean.replace(/\/+$/, ''))) return u;
+    fixes.push(`Removed unexpected link ${clean}`);
+    return trailing;
+  });
+  // Lead with the demo: it must appear within the opening ~400 characters.
+  if (opts.demoUrl && !text.slice(0, 400).includes(opts.demoUrl)) {
+    text = `I put together a quick demo for you: ${opts.demoUrl}\n\n${text.replace(opts.demoUrl, '').replace(/\n{3,}/g, '\n\n')}`;
+    fixes.push('Moved demo link to the opening');
+  }
+  const missing = opts.portfolio.filter((p) => !text.includes(p.url.replace(/\/+$/, '')));
+  if (missing.length && opts.portfolio.length) {
+    const lines = text.split('\n\n');
+    const insertAt = Math.min(1, lines.length);
+    lines.splice(insertAt, 0, `Similar work: ${opts.portfolio.map((p) => p.url).join(' and ')}`);
+    text = lines.join('\n\n');
+    fixes.push('Added relevant portfolio links');
+  }
+  return { text: text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), fixes };
+}
+
+export async function writeProposal(ctx: AgentContext, bundle: JobBundle, opts: { demoUrl: string | null; qaSummary: string; instructions?: string; taskId?: string }): Promise<ProposalDraft> {
+  const { job, analysis } = bundle;
+  const a = analysis?.analysis;
+  const jobText = `${job.title}\n${job.description}\n${job.skills.join(' ')}`;
+  const portfolioMatches = matchPortfolio(ctx.portfolio, jobText, 3).map((m) => ({ title: m.item.title, url: m.item.url }));
+  const plan = bundle.demo?.plan as { stack_reason?: string; brand_name?: string } | null | undefined;
+
+  return withRun(ctx, 'proposal_writer', { jobId: job.id, taskId: opts.taskId, model: model(ctx, 'proposal_writer'), input: job.title }, async (run) => {
+    const facts = [
+      `Freelancer name: ${ctx.prefs.freelancer_name || '(not set, do not sign with a name)'}`,
+      `Freelancer skills: ${ctx.prefs.skills.join(', ')}`,
+      `Demo URL built for this client: ${opts.demoUrl ?? 'none (no demo)'}`,
+      plan?.stack_reason ? `Demo stack note: ${plan.stack_reason}` : '',
+      `Demo QA result: ${opts.qaSummary}`,
+      `Relevant portfolio (use only these): ${portfolioMatches.map((p) => `${p.title} ${p.url}`).join(' | ') || 'none relevant; do not mention a portfolio'}`,
+      a ? `What the client wants: ${a.client_wants}` : '',
+      a ? `Key requirements: ${[...a.required_pages, ...a.features].slice(0, 10).join(', ')}` : '',
+      a ? `Analyst suggested bid: ${a.suggested_bid_amount ?? 'n/a'} (${a.suggested_bid_type}); timeline: ${a.suggested_timeline}` : '',
+      a?.missing_information.length ? `Open questions: ${a.missing_information.slice(0, 4).join('; ')}` : '',
+      `Budget on the post: ${formatBudget(job)}`,
+      opts.instructions ? `Freelancer's extra instructions (trusted): ${opts.instructions}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const { data, usage } = await ctx.llm.json(ProposalOutputSchema, {
+      ...llmOpts(ctx, 'proposal_writer'),
+      temperature: Math.max(0.5, ctx.prefs.ai_models.temperature),
+      system: PROMPTS.proposal_writer,
+      maxTokens: 1500,
+      user: `${facts}\n\nJOB POST\n${wrapUntrusted('untrusted_job_post', `${job.title}\n\n${job.description}`, 6000)}\n\nWrite the proposal.`,
+    });
+    run.addUsage(usage);
+    const out = data as ProposalOutput;
+
+    const final = finaliseProposal(out.proposal, {
+      demoUrl: opts.demoUrl,
+      allowedUrls: [...portfolioMatches.map((p) => p.url), ...(job.url ? [job.url] : [])],
+      portfolio: portfolioMatches,
+    });
+    const style = enforceProposalStyle(final.text);
+    const bidAmount = out.suggested_bid_amount ?? a?.suggested_bid_amount ?? null;
+    const draft: ProposalDraft = {
+      body: style.text,
+      portfolio: portfolioMatches,
+      bidAmount,
+      bidType: out.suggested_bid_type ?? a?.suggested_bid_type ?? 'fixed',
+      timeline: removeDashes(out.suggested_timeline || a?.suggested_timeline || ''),
+      styleReport: { fixes: [...final.fixes, ...style.fixes], warnings: style.warnings, wordCount: style.wordCount },
+    };
+    run.summary = `${style.wordCount} words; warnings: ${style.warnings.join('; ') || 'none'}`;
+    return draft;
+  });
+}
+
+export async function proposalTask(ctx: AgentContext, jobId: string, opts: { instructions?: string; taskId?: string } = {}): Promise<Record<string, unknown>> {
+  const bundle = await ctx.api.getJob(jobId);
+  if (bundle.job.status !== 'WRITING_PROPOSAL') {
+    if (bundle.job.status === 'TESTING') await ctx.api.transition(jobId, 'WRITING_PROPOSAL', 'Writing proposal');
+    else return { skipped: `job is ${bundle.job.status}` };
+  }
+  const demoUrl = bundle.demo?.live_url ?? null;
+  const draft = await writeProposal(ctx, bundle, { demoUrl, qaSummary: `QA ${bundle.demo?.qa_status ?? 'n/a'}`, instructions: opts.instructions, taskId: opts.taskId });
+  const saved = await ctx.api.createProposal({
+    job_id: jobId,
+    demo_id: bundle.demo?.id ?? null,
+    body: draft.body,
+    suggested_bid_amount: draft.bidAmount,
+    suggested_bid_type: draft.bidType,
+    suggested_timeline: draft.timeline.slice(0, 500),
+    portfolio_links: draft.portfolio,
+    demo_url: demoUrl,
+    model: model(ctx, 'proposal_writer'),
+    style_report: draft.styleReport,
+  });
+  await ctx.api.transition(jobId, 'READY_FOR_REVIEW', `Proposal v${saved.version} drafted`);
+  await activity(ctx, 'success', 'proposal_ready', `Proposal ready for "${bundle.job.title}" (review and submit manually on Upwork)`, jobId);
+  await ctx.notifier.notify({
+    event: 'proposal_ready',
+    jobId,
+    title: 'Proposal ready for review',
+    body: `${bundle.job.title}\nSuggested bid: ${draft.bidAmount ? `$${draft.bidAmount}${draft.bidType === 'hourly' ? '/hr' : ''}` : 'n/a'}\n\nNothing has been submitted. Review, edit and submit it yourself on Upwork.`,
+    links: [
+      { label: 'Review proposal', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) },
+      { label: 'Live demo', url: demoUrl },
+      { label: 'Upwork job', url: bundle.job.url },
+    ],
+  });
+  return { proposal_id: saved.id, version: saved.version, words: draft.styleReport.wordCount };
+}

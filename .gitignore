@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.wrangler/
+.turbo/
+*.log
+.DS_Store
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+apps/agent/.env
+apps/dashboard/.dev.vars
+
+# Local agent runtime data (workspaces, screenshots, tokens)
+.agent-data/
+*.tsbuildinfo
+next-env.d.ts

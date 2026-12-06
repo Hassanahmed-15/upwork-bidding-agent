@@ -1,0 +1,6 @@
+# Used by `wrangler pages dev` for the /api Pages Function (agent API).
+# Copy to .dev.vars. NEVER prefix these with NEXT_PUBLIC_ and never commit .dev.vars.
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+# Optional: per-token request limit for the agent API
+AGENT_RATE_LIMIT_PER_MINUTE=240

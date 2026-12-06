@@ -1,0 +1,23 @@
+{
+  "pages": [
+    {
+      "path": "/",
+      "title": "Home",
+      "description": "Sample home page",
+      "sections": [
+        { "id": "hero", "kind": "hero", "variant": "split", "eyebrow": "Now accepting new patients", "heading": "Healthy smiles, zero stress", "subheading": "Sample hero copy.", "cta": { "label": "Book a visit", "href": "#contact" }, "secondary_cta": { "label": "Our services", "href": "/services" }, "items": [{ "title": "Patients", "value": "4,800+", "label": "Happy patients" }] },
+        { "id": "faq", "kind": "faq", "heading": "Questions", "items": [{ "title": "Do you take insurance?", "description": "Yes." }] },
+        { "id": "contact", "kind": "contact", "heading": "Book a visit", "fields": [{ "name": "name", "label": "Name", "type": "text", "required": true }, { "name": "email", "label": "Email", "type": "email", "required": true }] }
+      ]
+    },
+    {
+      "path": "/services",
+      "title": "Services",
+      "description": "Sample services",
+      "sections": [
+        { "id": "services", "kind": "services", "heading": "What we do", "items": [{ "title": "Cleaning", "description": "Gentle cleaning.", "icon": "Sparkles" }, { "title": "Whitening", "description": "Brighter teeth.", "icon": "Sun" }] },
+        { "id": "pricing", "kind": "pricing", "heading": "Plans", "items": [{ "title": "Basic", "price": "$29", "period": "/mo", "features": ["Two cleanings"] }, { "title": "Plus", "price": "$49", "period": "/mo", "features": ["Everything in Basic"], "highlighted": true }] }
+      ]
+    }
+  ]
+}
