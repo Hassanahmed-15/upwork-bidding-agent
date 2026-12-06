@@ -120,7 +120,8 @@ export function writeSiteFiles(ws: string, st: WorkspaceState) {
     nav: st.pages.map((p) => ({ label: p.path === '/' ? 'Home' : navLabel(p.title), href: p.path })),
     cta: { label: st.meta.nav_cta_label || 'Get in touch', href: st.pages[0]?.sections.some((s) => s.id === 'contact') ? '/#contact' : '#contact' },
     contact: { email: 'hello@example.com', phone: '+1 (555) 010-0199', address: st.meta.address, hours: st.meta.hours },
-    footer: { blurb: st.meta.footer_blurb, note: 'Concept demo prepared for your project. Content and images are illustrative.' },
+    // §9.7 AI-interaction disclosure: demos are AI-assisted, so say so on every page.
+    footer: { blurb: st.meta.footer_blurb, note: 'AI-assisted concept demo prepared for your project. Names, content, testimonials and images are illustrative samples.' },
     images: st.images,
   };
   writeFileSync(join(ws, 'content', 'site.json'), JSON.stringify(site, null, 2));

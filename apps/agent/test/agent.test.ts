@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -191,6 +191,25 @@ describe('proposal guarantees', () => {
     expect(r.text).not.toContain('random-site.com');
     expect(r.text).not.toMatch(/—/);
     expect(r.text).toContain('https://tomtom-eats.vercel.app');
+  });
+});
+
+describe('Upwork API & MCP Terms extras', () => {
+  it('§10.6 audits each MCP call without storing argument values', async () => {
+    const { auditMcpCall } = await import('../src/upwork/mcp');
+    const dir = mkdtempSync(join(tmpdir(), 'uba-audit-'));
+    auditMcpCall({ dataDir: dir, agentId: 'mac-test' } as never, 'upwork__find_jobs', { action: 'search', org_uid: 'secret-org', params: { query: 'react landing page' } });
+    const line = JSON.parse(readFileSync(join(dir, 'mcp-audit.jsonl'), 'utf8').trim());
+    expect(line).toMatchObject({ agent: 'mac-test', scope: 'read-only-allowlist', tool: 'upwork__find_jobs', action: 'search', param_keys: ['query'] });
+    expect(JSON.stringify(line)).not.toContain('react landing page');
+    expect(JSON.stringify(line)).not.toContain('secret-org');
+  });
+  it('§9.7 AI note keeps the proposal ending with its question', async () => {
+    const { enforceProposalStyle } = await import('@uba/shared');
+    const { AI_NOTE } = await import('../src/agents/proposal');
+    const r = enforceProposalStyle(`I can build this in two weeks. Which booking tool do you use?\n\n${AI_NOTE}`);
+    expect(r.warnings).not.toContain('Does not end with a question');
+    expect(r.text.endsWith(AI_NOTE)).toBe(true);
   });
 });
 

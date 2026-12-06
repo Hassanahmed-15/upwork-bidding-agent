@@ -182,7 +182,10 @@ export function Testimonials({ s, tinted }: { s: Section; tinted?: boolean }) {
   return (
     <Shell section={s} tinted={tinted}>
       <Heading section={s} center />
-      <div className="mt-12 grid gap-5 md:grid-cols-3">
+      <p className="mt-3 text-center text-xs font-medium uppercase tracking-wider text-muted" data-testid="sample-testimonials">
+        Sample testimonials for this concept demo
+      </p>
+      <div className="mt-10 grid gap-5 md:grid-cols-3">
         {(s.items ?? []).map((it, i) => (
           <figure key={it.title + i} className="flex flex-col rounded-3xl border border-line bg-surface p-7 shadow-sm">
             <Quote className="h-7 w-7 text-brand/40" aria-hidden="true" />

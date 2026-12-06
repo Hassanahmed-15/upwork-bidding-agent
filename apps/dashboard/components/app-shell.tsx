@@ -52,21 +52,22 @@ function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const onLogin = norm(pathname) === '/login/';
+  const onPrivacy = norm(pathname) === '/privacy/'; // public (Upwork API & MCP Terms §9.4)
 
   useEffect(() => {
     if (loading) return;
-    if (!session && !onLogin) router.replace('/login/');
+    if (!session && !onLogin && !onPrivacy) router.replace('/login/');
     if (session && onLogin) router.replace('/');
   }, [session, loading, onLogin, router]);
 
-  if (loading || (!session && !onLogin) || (session && onLogin)) {
+  if (loading || (!session && !onLogin && !onPrivacy) || (session && onLogin)) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="size-5 animate-spin text-muted" />
       </div>
     );
   }
-  if (onLogin) return <>{children}</>;
+  if (onLogin || (onPrivacy && !session)) return <>{children}</>;
   return <Shell email={session?.user.email ?? ''}>{children}</Shell>;
 }
 
@@ -157,6 +158,9 @@ function Shell({ children, email }: { children: ReactNode; email: string }) {
       >
         <LogOut className="size-4" /> Sign out
       </button>
+      <a href="/privacy/" className="mt-1 block px-3 py-1 text-xs text-subtle hover:text-fg">
+        Privacy notice
+      </a>
     </div>
   );
 

@@ -75,6 +75,8 @@ export const PreferencesSchema = z
     notify_events: z.array(z.enum(NOTIFICATION_EVENTS)).default([...NOTIFICATION_EVENTS]),
     dashboard_url: z.string().trim().max(300).default(''),
     freelancer_name: z.string().trim().max(100).default(''),
+    /** Upwork API & MCP Terms §9.7: disclose AI-assisted content. Adds one short line to proposal drafts. */
+    proposal_ai_disclosure: z.boolean().default(true),
   })
   .refine((p) => p.min_budget == null || p.max_budget == null || p.min_budget <= p.max_budget, {
     message: 'Minimum budget must be less than or equal to maximum budget',

@@ -36,6 +36,10 @@ The workspace was empty (greenfield). Findings from the initial investigation:
 - **Retention.** Client details (data about another Upwork user) are cleared after 24 hours (§8.5); all MCP outputs and analyses after at most 30 days (§8.6). Your proposals are kept (§8.6: *"Your own notes and proposal text are not … MCP outputs"*).
 - **No sharing (§8.6, §8.2(c)).** Telegram gets no job details; public demos use invented brand names and never reuse post text.
 - **Read-only MCP access.** A hard allowlist means the agent can only call `find_jobs`, `list_accounts`, `search_help_center` and `get_tool_help`; write tools (submit proposals, messages, offers) are blocked in code.
+- **§9.7 AI disclosure:** demo footers say "AI-assisted concept demo", and proposal drafts end with "(AI-assisted draft, reviewed and sent by me.)" (on by default, toggle in Settings).
+- **§5.11 testimonials:** demo testimonials are labelled "Sample testimonials for this concept demo".
+- **§9.4 privacy notice:** a public page at `/privacy/` covering data categories, purposes, retention, recipients, AI use and rights.
+- **§10.6 audit log:** every Upwork tool call is appended to `<AGENT_DATA_DIR>/mcp-audit.jsonl` (time, agent, scope, tool, parameter names; no values).
 - **Unchanged and compliant:** no auto-submission of proposals or Connects, no scraping, AI drafts are always reviewed and sent by you, no freelancer contact details in demos or proposals, personal use only.
 - Verified against the official *Upwork API & MCP Terms of Use* PDF (downloaded December 2026). Re-check [upwork.com/legal](https://www.upwork.com/legal) when Upwork announces updates (§1.3).
 

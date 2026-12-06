@@ -16,6 +16,7 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentConfig } from '../core/config';
 import { AGENT_VERSION } from '../core/config';
@@ -34,6 +35,29 @@ const WRITE_HINT = /submit|manage|send|post_|create|update|delete|respond|withdr
 
 export function isReadOnlyTool(name: string): boolean {
   return READ_ONLY_TOOLS.has(name) && !WRITE_HINT.test(name.replace(/^upwork__/, ''));
+}
+
+/**
+ * §10.6 audit trail: one JSON line per Upwork tool call, attributing it to the Principal
+ * (your OAuth login), the Agent (this Mac's agent id) and the scope (read-only allowlist).
+ * Stored at <AGENT_DATA_DIR>/mcp-audit.jsonl; argument values are summarised, not stored.
+ */
+export function auditMcpCall(cfg: AgentConfig, tool: string, args: Record<string, unknown>): void {
+  try {
+    const params = (args.params ?? {}) as Record<string, unknown>;
+    const line = {
+      at: new Date().toISOString(),
+      principal: 'oauth:upwork-account-owner',
+      agent: cfg.agentId,
+      scope: 'read-only-allowlist',
+      tool,
+      action: args.action ?? null,
+      param_keys: Object.keys(params).sort(),
+    };
+    appendFileSync(join(cfg.dataDir, 'mcp-audit.jsonl'), JSON.stringify(line) + '\n', { mode: 0o600 });
+  } catch {
+    /* auditing must never break the call path */
+  }
 }
 
 export class UpworkLoginRequiredError extends Error {
@@ -241,6 +265,7 @@ export class UpworkSession {
       throw new Error(`Blocked: "${name}" is not on the read-only allowlist. This agent never submits proposals, spends Connects, sends messages or changes anything on Upwork.`);
     }
     if (!this.tools.some((t) => t.name === name)) throw new Error(`Tool ${name} is not available to this account`);
+    auditMcpCall(this.cfg, name, args);
     const res = await this.client.callTool({ name, arguments: args }, undefined, { timeout: 60_000 });
     if (res.isError) {
       const text = Array.isArray(res.content) ? res.content.map((c) => ('text' in c ? c.text : '')).join(' ') : '';

@@ -100,7 +100,7 @@ const ITEM_GUIDE: Record<string, string> = {
   services: 'items: 3-6 {title, description, icon, price?, meta?}.',
   about: 'body: 2-3 sentences. items: 1 stat {value, label} then 2-4 highlights {title, description}.',
   gallery: 'items: 4-6 {title, image}.',
-  testimonials: 'items: 3 {title: person name, meta: role or location, description: the quote, rating: 5}. Clearly fictional people.',
+  testimonials: 'items: 3 {title: a first name and last initial only (e.g. "Maya R."), meta: role or location, description: a short sample quote, rating: 5}. These are labelled as samples; never imply real customers.',
   pricing: 'items: 2-3 {title, price like "$49", period like "/mo" or "/project", description, features: 3-6 strings, highlighted: true for one, meta: button label}.',
   faq: 'items: 4-6 {title: question, description: answer}.',
   cta: 'Provide cta (and optional secondary_cta). items: [].',

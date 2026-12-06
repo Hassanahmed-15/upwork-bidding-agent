@@ -121,6 +121,10 @@ export function PreferencesTab() {
         <Field label="Your name (for proposals)" className="sm:col-span-2">
           <Input value={p.freelancer_name} onChange={(e) => set('freelancer_name', e.target.value)} placeholder="Optional" />
         </Field>
+        <Field label="AI-assistance note on proposals" className="sm:col-span-2">
+          <Switch checked={p.proposal_ai_disclosure} onChange={(v) => set('proposal_ai_disclosure', v)} label={p.proposal_ai_disclosure ? 'On: adds "(AI-assisted draft, reviewed and sent by me.)"' : 'Off'} />
+          <p className="mt-1 text-xs text-muted">Upwork API &amp; MCP Terms §9.7 ask for AI-assisted content to be disclosed. Recommended: on.</p>
+        </Field>
       </Section>
       <SaveBar />
     </div>

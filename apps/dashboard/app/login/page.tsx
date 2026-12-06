@@ -89,6 +89,9 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-muted">
           This is a single-user tool. Create your user in Supabase (Authentication → Users), then disable public sign-ups.
         </p>
+        <p className="mt-2 text-center text-xs">
+          <a href="/privacy/" className="text-muted underline hover:text-fg">Privacy notice</a>
+        </p>
       </div>
     </div>
   );

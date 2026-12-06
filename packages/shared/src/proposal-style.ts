@@ -101,7 +101,8 @@ export function enforceProposalStyle(input: string, opts: { maxWords?: number } 
 
   for (const re of BANNED_WORDS) if (re.test(text)) warnings.push(`Contains AI-sounding phrase: ${re.source.replace(/\\b/g, '')}`);
 
-  const trimmedEnd = text.trimEnd();
+  // The optional AI-assistance note (§9.7) may follow the closing question.
+  const trimmedEnd = text.trimEnd().replace(/\n*\(AI-assisted draft[^)]*\)\s*$/, '');
   if (!/\?\s*$/.test(trimmedEnd.split('\n').filter(Boolean).slice(-2).join(' '))) warnings.push('Does not end with a question');
 
   const wordCount = text.split(/\s+/).filter(Boolean).length;

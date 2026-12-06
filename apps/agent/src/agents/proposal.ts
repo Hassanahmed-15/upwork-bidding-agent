@@ -17,6 +17,8 @@ export interface ProposalDraft {
 }
 
 const URL_RE = /https?:\/\/[^\s)>\]]+/g;
+/** §9.7 AI-interaction disclosure (can be turned off in Settings -> Notifications/Proposals). */
+export const AI_NOTE = '(AI-assisted draft, reviewed and sent by me.)';
 
 /** Deterministic guarantees on top of the LLM draft. */
 export function finaliseProposal(raw: string, opts: { demoUrl: string | null; allowedUrls: string[]; portfolio: { title: string; url: string }[] }): { text: string; fixes: string[] } {
@@ -102,7 +104,8 @@ export async function writeProposal(ctx: AgentContext, bundle: JobBundle, opts: 
       allowedUrls: [...portfolioMatches.map((p) => p.url), ...(job.url ? [job.url] : [])],
       portfolio: portfolioMatches,
     });
-    const style = enforceProposalStyle(final.text);
+    const withNote = ctx.prefs.proposal_ai_disclosure ? `${final.text}\n\n${AI_NOTE}` : final.text;
+    const style = enforceProposalStyle(withNote);
     const bidAmount = out.suggested_bid_amount ?? a?.suggested_bid_amount ?? fallbackBid(job, a?.estimated_hours ?? null, ctx.prefs.min_hourly_rate);
     const draft: ProposalDraft = {
       body: style.text,
