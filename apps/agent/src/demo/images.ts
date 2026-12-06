@@ -95,9 +95,12 @@ const STOP = new Set(['a', 'an', 'the', 'of', 'with', 'and', 'or', 'in', 'on', '
 
 /** Stock search works best with 1-3 concrete nouns; models tend to write long descriptions. */
 export function simplifyQueries(queries: string[], fallback: string): string[][] {
+  const anchor = fallback.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && !['website', 'site', 'web', 'page', 'landing', 'app'].includes(w)).slice(0, 2).join(' ');
   return queries.map((q) => {
     const words = q.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w));
-    const variants = [words.slice(0, 3).join(' '), words.slice(0, 2).join(' '), words[0] ?? '', fallback].filter(Boolean);
+    // Keep the industry in every variant so "family" never becomes a lone search (puppies, couples...).
+    const withAnchor = (ws: string[]) => (anchor && !ws.some((w) => anchor.includes(w)) ? [...ws.slice(0, 2), anchor].join(' ') : ws.join(' '));
+    const variants = [withAnchor(words.slice(0, 3)), withAnchor(words.slice(0, 2)), anchor].filter(Boolean);
     return [...new Set(variants)];
   });
 }

@@ -182,6 +182,15 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
 
         // Screenshot the pristine page first: interaction tests below click, submit and navigate.
         if (opts.screenshots !== false && (vpName !== 'tablet' || path === '/')) {
+          // Scroll through the page so lazy-loaded images render before the full-page capture.
+          await page.evaluate(async () => {
+            for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight * 0.8) {
+              window.scrollTo(0, y);
+              await new Promise((r) => setTimeout(r, 120));
+            }
+            window.scrollTo(0, 0);
+          });
+          await page.waitForLoadState('networkidle').catch(() => {});
           const data = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 70 });
           const safe = path === '/' ? 'home' : path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
           report.screenshots.push({ pagePath: path, viewport: vpName, filename: `${safe}-${vpName}.jpg`, data, ...VIEWPORTS[vpName] });
@@ -315,6 +324,15 @@ async function testButtonsAndComponents(page: Page, path: string, report: QaRepo
   } else report.passed.push(item(`Buttons: ${clicked}/${count} clicked without errors`, path, 'desktop'));
 }
 
+/** A sticky header can overlap the button after scrolling; fall back to a DOM click (still a real submit). */
+async function clickOrSubmit(btn: import('playwright').Locator) {
+  try {
+    await btn.click({ timeout: 4000 });
+  } catch {
+    await btn.evaluate((b) => (b as HTMLButtonElement).click());
+  }
+}
+
 const SAMPLE: Record<string, string> = { email: 'qa.tester@example.com', tel: '+1 555 010 0100', number: '2', date: '2030-06-15', time: '10:30', text: 'QA Tester', textarea: 'This is an automated QA test message.' };
 
 async function testForms(page: Page, path: string, report: QaReport) {
@@ -334,7 +352,7 @@ async function testForms(page: Page, path: string, report: QaReport) {
         report.skipped.push(item(`Form "${label}" submit`, path, 'desktop', 'No submit button'));
         continue;
       }
-      await submit.click();
+      await clickOrSubmit(submit);
       const invalid = await form.locator('[aria-invalid="true"], :invalid').count();
       if (invalid > 0) report.passed.push(item(`Form "${label}" validates empty input`, path, 'desktop'));
 
@@ -352,7 +370,7 @@ async function testForms(page: Page, path: string, report: QaReport) {
         }
         await field.fill(SAMPLE[type] ?? SAMPLE.text!);
       }
-      await submit.click();
+      await clickOrSubmit(submit);
       await page.waitForTimeout(600);
       const success = await page.locator('[data-testid="form-success"], [role="status"], [role="alert"]').count();
       const stillInvalid = await form.locator('[aria-invalid="true"]').count().catch(() => 0);

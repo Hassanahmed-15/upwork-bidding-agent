@@ -65,8 +65,17 @@ export function PageRenderer({ path }: { path: string }) {
   const page = getPage(path);
   if (!page) notFound();
   let band = 0;
+  const hasHero = page.sections.some((s) => s.kind === 'hero');
   return (
     <>
+      {!hasHero && (
+        <header className="brand-gradient border-b border-line">
+          <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
+            <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">{page.title}</h1>
+            {page.description && <p className="mt-4 max-w-2xl text-lg text-muted">{page.description}</p>}
+          </div>
+        </header>
+      )}
       {page.sections.map((s) => {
         // Alternate tinted bands between non-hero sections for rhythm.
         const tinted = s.kind !== 'hero' && s.kind !== 'cta' && band++ % 2 === 1;
