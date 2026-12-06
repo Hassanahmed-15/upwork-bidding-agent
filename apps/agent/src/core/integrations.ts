@@ -72,9 +72,8 @@ export async function checkAll(cfg: AgentConfig, prefs: Preferences, opts: { inc
   );
   tasks.push(
     (async () => {
-      if (!cfg.cloudflareApiToken || !cfg.cloudflareAccountId) return void (out.cloudflare = st('not_configured', 'Set CLOUDFLARE_ACCOUNT_ID in apps/agent/.env and CLOUDFLARE_API_TOKEN (permission "Cloudflare Pages: Edit") via: npm run agent -- secrets:set CLOUDFLARE_API_TOKEN'));
       const r = await checkCloudflare(cfg).catch((e) => ({ ok: false, detail: errorMessage(e) }));
-      out.cloudflare = st(r.ok ? 'connected' : 'error', r.detail);
+      out.cloudflare = st(r.ok ? 'connected' : /wrangler login/.test(r.detail) ? 'not_configured' : 'error', r.detail);
     })(),
   );
   tasks.push(

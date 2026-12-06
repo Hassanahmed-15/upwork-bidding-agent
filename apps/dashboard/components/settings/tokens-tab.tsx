@@ -45,7 +45,9 @@ export function TokensTab() {
     }
   }
 
-  const apiUrl = typeof window !== 'undefined' ? `${window.location.origin}` : '';
+  // The agent API runs as a Cloudflare Pages Function. If the UI is hosted elsewhere (e.g. Vercel),
+  // NEXT_PUBLIC_AGENT_API_URL points the agent at the Cloudflare deployment instead of this origin.
+  const apiUrl = process.env.NEXT_PUBLIC_AGENT_API_URL || (typeof window !== 'undefined' ? `${window.location.origin}` : '');
 
   return (
     <div className="space-y-5">

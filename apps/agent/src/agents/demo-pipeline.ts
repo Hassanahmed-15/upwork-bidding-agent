@@ -17,7 +17,7 @@ import { assertNoSecrets, BuildLog, buildWithRepairs, cleanWorkspace, demoSlug, 
 import { componentName, generateComponent } from '../demo/custom-components';
 import { generatedArt } from '../demo/images';
 import { usableBrand } from '../demo/theme';
-import { checkOutputLimits, classifyWranglerError, deployWithWrangler, DeployLimitError, ensureProject, projectName, verifyUrl } from '../deploy/cloudflare';
+import { checkOutputLimits, classifyWranglerError, cloudflareMode, deployWithWrangler, DeployLimitError, ensureProject, projectName, verifyUrl } from '../deploy/cloudflare';
 import { commitAndPush, ensureRepo, githubViewer } from '../deploy/github';
 import { reviewContent, reviewScreenshots } from '../qa/review';
 import { runQa, type QaReport } from '../qa/runner';
@@ -190,8 +190,8 @@ async function runPipeline(ctx: AgentContext, bundle: JobBundle, state: JobState
   }
 
   // ---- Deploy + deployed QA loop ------------------------------------------
-  if (!ctx.cfg.cloudflareApiToken || !ctx.cfg.cloudflareAccountId) {
-    throw new PipelineFailure('Cloudflare Pages is not connected (CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID missing). The demo was built locally; connect Cloudflare and retry to deploy it.');
+  if (!(await cloudflareMode(ctx.cfg))) {
+    throw new PipelineFailure('Cloudflare Pages is not connected: run `npx wrangler login` on your Mac (or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID). The demo was built locally; connect Cloudflare and retry to deploy it.');
   }
   const project = projectName(ctx.cfg, slug);
   for (;;) {
@@ -284,7 +284,7 @@ async function deploy(ctx: AgentContext, demoId: string, ws: string, project: st
       await ctx.api.updateDeployment(deployment.id, { status: 'limit_reached', error: limitProblems.join('; ') });
       throw new PipelineFailure(`Build exceeds Cloudflare Pages free-plan limits: ${limitProblems.join('; ')}`);
     }
-    let subdomain: string;
+    let subdomain: string | null;
     try {
       subdomain = (await ensureProject(ctx.cfg, project)).subdomain;
     } catch (err) {
@@ -311,7 +311,8 @@ async function deploy(ctx: AgentContext, demoId: string, ws: string, project: st
       await ctx.api.updateDeployment(deployment.id, { status: 'failed', build_log: outcome?.output ?? null, error: `wrangler pages deploy failed (${outcome?.errorKind ?? 'unknown'})` });
       throw new Error(`Cloudflare deployment failed (${outcome?.errorKind ?? 'unknown'})${outcome?.errorKind === 'auth' ? ': check CLOUDFLARE_API_TOKEN has "Cloudflare Pages: Edit" permission' : ''}`);
     }
-    const productionUrl = `https://${subdomain}`;
+    // With a wrangler login the project's subdomain comes from the deployment URL (https://<hash>.<subdomain>).
+    const productionUrl = `https://${subdomain ?? new URL(outcome.deploymentUrl).hostname.split('.').slice(1).join('.')}`;
     await ctx.api.updateDeployment(deployment.id, { status: 'verifying', url: outcome.deploymentUrl, production_url: productionUrl, build_log: outcome.output });
     const expect = escapeHtml(brand).slice(0, 40);
     let check = await verifyUrl(productionUrl, expect, 120_000);

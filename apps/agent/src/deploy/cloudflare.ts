@@ -27,8 +27,60 @@ async function cf<T>(cfg: AgentConfig, path: string, init: RequestInit = {}): Pr
   return { ok: res.ok && !!json.success, status: res.status, result: json.result ?? null, errors: json.errors ?? [] };
 }
 
+/**
+ * Two ways to authenticate, both free:
+ *  - 'token':    CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (Pages: Edit), uses the REST API.
+ *  - 'wrangler': the OAuth session from `npx wrangler login` on this Mac (auto-refreshed by wrangler).
+ */
+export type CloudflareMode = 'token' | 'wrangler' | null;
+
+function runWrangler(args: string[], cfg: AgentConfig, timeoutMs = 120_000): Promise<{ code: number; out: string }> {
+  const require = createRequire(import.meta.url);
+  const bin = require.resolve('wrangler/bin/wrangler.js');
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [bin, ...args], {
+      env: {
+        PATH: `${join(process.execPath, '..')}:/usr/bin:/bin`,
+        HOME: process.env.HOME ?? '',
+        WRANGLER_SEND_METRICS: 'false',
+        ...(cfg.cloudflareApiToken ? { CLOUDFLARE_API_TOKEN: cfg.cloudflareApiToken } : {}),
+        ...(cfg.cloudflareAccountId ? { CLOUDFLARE_ACCOUNT_ID: cfg.cloudflareAccountId } : {}),
+      },
+    });
+    let out = '';
+    child.stdout.on('data', (b) => (out += b));
+    child.stderr.on('data', (b) => (out += b));
+    const t = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.on('close', (code) => {
+      clearTimeout(t);
+      resolve({ code: code ?? 1, out: redact(out) });
+    });
+  });
+}
+
+let wranglerSession: { ok: boolean; accountId: string | null; checkedAt: number } | null = null;
+
+export async function wranglerLoggedIn(cfg: AgentConfig): Promise<{ ok: boolean; accountId: string | null }> {
+  if (wranglerSession && Date.now() - wranglerSession.checkedAt < 10 * 60_000) return wranglerSession;
+  const r = await runWrangler(['whoami'], cfg, 60_000);
+  const ok = r.code === 0 && /logged in/i.test(r.out) && !/not authenticated/i.test(r.out);
+  const ids = [...r.out.matchAll(/\b([0-9a-f]{32})\b/g)].map((m) => m[1]!);
+  wranglerSession = { ok, accountId: [...new Set(ids)].length === 1 ? ids[0]! : null, checkedAt: Date.now() };
+  return wranglerSession;
+}
+
+export async function cloudflareMode(cfg: AgentConfig): Promise<CloudflareMode> {
+  if (cfg.cloudflareApiToken && cfg.cloudflareAccountId) return 'token';
+  return (await wranglerLoggedIn(cfg)).ok ? 'wrangler' : null;
+}
+
 export async function checkCloudflare(cfg: AgentConfig): Promise<{ ok: boolean; detail: string }> {
-  if (!cfg.cloudflareApiToken || !cfg.cloudflareAccountId) return { ok: false, detail: 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required' };
+  if (!cfg.cloudflareApiToken || !cfg.cloudflareAccountId) {
+    const w = await wranglerLoggedIn(cfg);
+    return w.ok
+      ? { ok: true, detail: 'Using your `wrangler login` session for Cloudflare Pages' }
+      : { ok: false, detail: 'Run `npx wrangler login` on this Mac (or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)' };
+  }
   const r = await cf<unknown[]>(cfg, `/accounts/${cfg.cloudflareAccountId}/pages/projects?per_page=1`);
   if (!r.ok) return { ok: false, detail: `Pages API check failed (${r.status}): ${r.errors.map((e) => e.message).join('; ') || 'check token permissions (Cloudflare Pages: Edit)'}` };
   return { ok: true, detail: 'Pages API reachable with token' };
@@ -38,7 +90,14 @@ export function projectName(cfg: AgentConfig, slug: string): string {
   return `${cfg.cloudflareProjectPrefix}-${slug}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 58).replace(/-$/, '');
 }
 
-export async function ensureProject(cfg: AgentConfig, name: string): Promise<{ subdomain: string; created: boolean }> {
+export async function ensureProject(cfg: AgentConfig, name: string): Promise<{ subdomain: string | null; created: boolean }> {
+  if (!cfg.cloudflareApiToken || !cfg.cloudflareAccountId) {
+    const r = await runWrangler(['pages', 'project', 'create', name, '--production-branch', 'main'], cfg);
+    if (r.code === 0) return { subdomain: null, created: true };
+    if (/already exists|8000002/i.test(r.out)) return { subdomain: null, created: false };
+    if (/limit|quota|maximum/i.test(r.out)) throw new DeployLimitError(`Cloudflare Pages project limit reached: ${r.out.slice(-300)}`);
+    throw new Error(`Could not create Pages project ${name}: ${r.out.slice(-500)}`);
+  }
   const existing = await cf<{ subdomain: string }>(cfg, `/accounts/${cfg.cloudflareAccountId}/pages/projects/${name}`);
   if (existing.ok && existing.result) return { subdomain: existing.result.subdomain, created: false };
   const created = await cf<{ subdomain: string }>(cfg, `/accounts/${cfg.cloudflareAccountId}/pages/projects`, {
@@ -101,8 +160,8 @@ export function deployWithWrangler(cfg: AgentConfig, ws: string, project: string
       env: {
         PATH: `${join(process.execPath, '..')}:/usr/bin:/bin`,
         HOME: process.env.HOME ?? '',
-        CLOUDFLARE_API_TOKEN: cfg.cloudflareApiToken ?? '',
-        CLOUDFLARE_ACCOUNT_ID: cfg.cloudflareAccountId ?? '',
+        ...(cfg.cloudflareApiToken ? { CLOUDFLARE_API_TOKEN: cfg.cloudflareApiToken } : {}),
+        ...(cfg.cloudflareAccountId ? { CLOUDFLARE_ACCOUNT_ID: cfg.cloudflareAccountId } : {}),
         WRANGLER_SEND_METRICS: 'false',
         CI: '1',
       },
