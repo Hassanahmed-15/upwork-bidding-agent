@@ -1,5 +1,6 @@
 'use client';
 
+import { useUpworkSafety } from '@/lib/safety';
 import { useState } from 'react';
 import { Archive, Bookmark, CheckCircle2, ExternalLink, Hammer, RefreshCcw, RotateCcw, Send, ShieldCheck, Sparkles, ThumbsDown } from 'lucide-react';
 import type { JobStatus } from '@uba/shared';
@@ -136,6 +137,7 @@ export function JobActions({
   const toast = useToast();
   const [busy, setBusy] = useState<ActionKey | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const safety = useUpworkSafety();
 
   async function run(key: ActionKey) {
     setBusy(key);
@@ -205,6 +207,7 @@ export function JobActions({
         }
       >
         <p className="text-sm text-muted">This records the submission in your pipeline and activity log.</p>
+        {safety.submissionWarning && <Notice tone="warning" className="mt-2">{safety.submissionWarning}</Notice>}
       </Dialog>
     </div>
   );

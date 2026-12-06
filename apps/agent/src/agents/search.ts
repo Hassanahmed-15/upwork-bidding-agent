@@ -4,6 +4,7 @@
  */
 import { USER_DIRECTED_SEARCH_TRIGGERS } from '@uba/shared';
 import { activity, dashboardLink, withRun, type AgentContext } from '../core/context';
+import { assertSearchAllowed, recordUsage, UpworkLimitError } from '../core/usage-guard';
 import { errorMessage, logger } from '../core/log';
 import { discoverJobs, fetchJobDetails } from '../upwork/discovery';
 import { UpworkLoginRequiredError, UpworkSession } from '../upwork/mcp';
@@ -17,8 +18,16 @@ export async function searchJobs(ctx: AgentContext, payload: { schedule_id?: str
     await activity(ctx, 'warn', 'search_refused', msg);
     return { skipped: true, reason: msg };
   }
+  try {
+    assertSearchAllowed(ctx.cfg, ctx.prefs.usage_limits);
+  } catch (err) {
+    if (!(err instanceof UpworkLimitError)) throw err;
+    await activity(ctx, 'warn', 'search_limit', err.message);
+    return { skipped: true, reason: err.message };
+  }
+  recordUsage(ctx.cfg, { kind: 'search_run' });
   return withRun(ctx, 'job_discovery', { taskId, input: `trigger: ${payload.trigger}` }, async (run) => {
-    const session = new UpworkSession(ctx.cfg);
+    const session = new UpworkSession(ctx.cfg, ctx.prefs.usage_limits);
     try {
       await session.connect();
     } catch (err) {
@@ -64,7 +73,7 @@ export async function importJob(ctx: AgentContext, jobId: string, taskId?: strin
   const { job } = await ctx.api.getJob(jobId);
   let enriched = false;
   if (job.upwork_job_id || job.url) {
-    const session = new UpworkSession(ctx.cfg);
+    const session = new UpworkSession(ctx.cfg, ctx.prefs.usage_limits);
     try {
       await session.connect();
       const details = await fetchJobDetails(session, job.upwork_job_id ?? job.url!);

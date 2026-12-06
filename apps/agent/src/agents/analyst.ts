@@ -73,7 +73,7 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
   // full posting from Upwork (a specific, user-directed request) and use it for this analysis
   // only; it is not stored (minimum-necessary, API & MCP Terms §4.2).
   if (job.source === 'upwork_mcp' && (job.upwork_job_id || job.url)) {
-    const session = new UpworkSession(ctx.cfg);
+    const session = new UpworkSession(ctx.cfg, ctx.prefs.usage_limits);
     try {
       await session.connect();
       const full = await fetchJobDetails(session, job.upwork_job_id ?? job.url!);

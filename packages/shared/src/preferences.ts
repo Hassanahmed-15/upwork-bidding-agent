@@ -22,7 +22,7 @@ export const AiModelConfigSchema = z.object({
 export type AiModelConfig = z.infer<typeof AiModelConfigSchema>;
 
 export const UsageLimitsSchema = z.object({
-  max_jobs_per_search: z.number().int().min(1).max(100).default(20),
+  max_jobs_per_search: z.number().int().min(1).max(30).default(20),
   max_analyses_per_day: z.number().int().min(1).max(500).default(60),
   max_demos_per_day: z.number().int().min(0).max(50).default(5),
   /** Cloudflare Pages free plan allows 500 deployments/month; keep a safety margin. */
@@ -31,7 +31,30 @@ export const UsageLimitsSchema = z.object({
   max_deploy_fix_attempts: z.number().int().min(0).max(5).default(2),
   task_timeout_minutes: z.number().int().min(5).max(240).default(60),
   max_task_attempts: z.number().int().min(1).max(5).default(2),
+
+  // ---- Upwork safety governor ------------------------------------------------
+  // Keeps usage at a normal, human pace so it never resembles bulk access, monitoring or
+  // spam (API & MCP Terms §3.5, §4.1, §7; bots policy). Each limit has a hard ceiling that
+  // cannot be raised from Settings.
+  max_upwork_searches_per_day: z.number().int().min(1).max(12).default(6),
+  min_minutes_between_searches: z.number().int().min(10).max(240).default(15),
+  max_upwork_calls_per_day: z.number().int().min(10).max(120).default(60),
+  max_job_fetches_per_day: z.number().int().min(1).max(40).default(25),
+  upwork_call_spacing_seconds: z.number().int().min(3).max(60).default(4),
+  max_proposals_per_day: z.number().int().min(1).max(25).default(10),
+  submissions_warning_per_day: z.number().int().min(1).max(40).default(15),
 });
+
+/** Hard ceilings, shown in Settings so the limits are explainable. */
+export const UPWORK_SAFETY_CEILINGS = {
+  max_upwork_searches_per_day: 12,
+  min_minutes_between_searches: 10,
+  max_upwork_calls_per_day: 120,
+  max_job_fetches_per_day: 40,
+  upwork_call_spacing_seconds: 3,
+  max_proposals_per_day: 25,
+  submissions_warning_per_day: 40,
+} as const;
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>;
 
 export const DEFAULT_MODEL = 'qwen3.5:9b';

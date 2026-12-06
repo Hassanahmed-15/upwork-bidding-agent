@@ -18,6 +18,7 @@ import { syncSearchSchedule } from './core/launchd';
 import { errorMessage, logger, setRedactions } from './core/log';
 import { sendSearchReminder } from './core/reminders';
 import { runTask } from './core/tasks';
+import { usageNow } from './core/usage-guard';
 import { Notifier } from './notify/telegram';
 
 const log = logger('daemon');
@@ -85,7 +86,7 @@ export async function runDaemon(): Promise<void> {
         status: currentTask ? 'busy' : Object.values(integrations).some((s) => s?.status === 'error') ? 'degraded' : 'online',
         current_task_id: currentTask,
         integrations,
-        system: { load: loadavg()[0], mem_free_gb: Math.round(freemem() / 1e8) / 10, mem_total_gb: Math.round(totalmem() / 1e8) / 10, platform: process.platform, node: process.version },
+        system: { upwork_usage: remote ? usageNow(cfg, remote.preferences.usage_limits) : null, load: loadavg()[0], mem_free_gb: Math.round(freemem() / 1e8) / 10, mem_total_gb: Math.round(totalmem() / 1e8) / 10, platform: process.platform, node: process.version },
       });
     } catch (err) {
       log.warn(`Heartbeat failed (dashboard offline?): ${errorMessage(err)}`);

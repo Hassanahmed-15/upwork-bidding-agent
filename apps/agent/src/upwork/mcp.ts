@@ -18,7 +18,9 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { UsageLimits } from '@uba/shared';
 import type { AgentConfig } from '../core/config';
+import { guardCall } from '../core/usage-guard';
 import { AGENT_VERSION } from '../core/config';
 import { logger } from '../core/log';
 import { SecureJsonStore } from '../core/secrets';
@@ -239,10 +241,13 @@ async function listTools(client: Client): Promise<McpToolInfo[]> {
 export class UpworkSession {
   private client: Client | null = null;
   private cfg: AgentConfig;
+  private limits: UsageLimits | null;
   tools: McpToolInfo[] = [];
 
-  constructor(cfg: AgentConfig) {
+  /** With `limits`, every call goes through the safety governor (caps + human pacing). */
+  constructor(cfg: AgentConfig, limits: UsageLimits | null = null) {
     this.cfg = cfg;
+    this.limits = limits;
   }
 
   async connect(): Promise<void> {
@@ -265,6 +270,7 @@ export class UpworkSession {
       throw new Error(`Blocked: "${name}" is not on the read-only allowlist. This agent never submits proposals, spends Connects, sends messages or changes anything on Upwork.`);
     }
     if (!this.tools.some((t) => t.name === name)) throw new Error(`Tool ${name} is not available to this account`);
+    if (this.limits) await guardCall(this.cfg, this.limits, name, typeof args.action === 'string' ? args.action : null);
     auditMcpCall(this.cfg, name, args);
     const res = await this.client.callTool({ name, arguments: args }, undefined, { timeout: 60_000 });
     if (res.isError) {

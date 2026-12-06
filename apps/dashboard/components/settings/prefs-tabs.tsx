@@ -1,7 +1,8 @@
 'use client';
 
 import { Cpu, MemoryStick, Send } from 'lucide-react';
-import { LLM_ROLES, NOTIFICATION_EVENTS, type LlmRole, type NotificationEvent, type UsageLimits } from '@uba/shared';
+import { LLM_ROLES, NOTIFICATION_EVENTS, UPWORK_SAFETY_CEILINGS, type LlmRole, type NotificationEvent, type UsageLimits } from '@uba/shared';
+import { useUpworkSafety } from '@/lib/safety';
 import { Badge, Card, CardBody, CardHeader, Field, Input, Notice, Switch } from '../ui';
 import { SaveBar, usePrefs } from './prefs-context';
 import { titleCase } from '@/lib/format';
@@ -180,6 +181,63 @@ const LIMIT_FIELDS: { key: keyof UsageLimits; label: string; hint: string }[] = 
   { key: 'max_task_attempts', label: 'Task attempts', hint: 'Retries for a failing task (1–5)' },
 ];
 
+const SAFETY_FIELDS: { key: keyof typeof UPWORK_SAFETY_CEILINGS; label: string; hint: string; min?: boolean }[] = [
+  { key: 'max_upwork_searches_per_day', label: 'Searches per 24 hours', hint: 'Hard maximum 12' },
+  { key: 'min_minutes_between_searches', label: 'Minutes between searches', hint: 'Hard minimum 10', min: true },
+  { key: 'max_upwork_calls_per_day', label: 'Upwork calls per 24 hours', hint: 'All MCP calls; hard maximum 120' },
+  { key: 'max_job_fetches_per_day', label: 'Full job fetches per 24 hours', hint: 'When you analyse a job; hard maximum 40' },
+  { key: 'upwork_call_spacing_seconds', label: 'Seconds between Upwork calls', hint: 'Human pacing; hard minimum 3', min: true },
+  { key: 'max_proposals_per_day', label: 'Proposal drafts per 24 hours', hint: 'Hard maximum 25' },
+  { key: 'submissions_warning_per_day', label: 'Warn after submissions per 24 hours', hint: 'Shown when you mark proposals submitted' },
+];
+
+function SafetyCard() {
+  const { draft, update, errors } = usePrefs();
+  const { usage } = useUpworkSafety();
+  const limits = draft.usage_limits;
+  const meter = (label: string, used: number | undefined, max: number) => (
+    <div key={label}>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-fg">{label}</span>
+        <span className="tabular-nums text-muted">{used ?? '…'} / {max}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
+        <div className={(used ?? 0) / max > 0.8 ? 'h-full bg-warning' : 'h-full bg-brand'} style={{ width: `${Math.min(100, ((used ?? 0) / max) * 100)}%` }} />
+      </div>
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader
+        title="Upwork safety limits"
+        description="Keeps your Upwork usage at a normal, human pace so it never looks like bulk access, monitoring or spam. The agent blocks anything over these limits; they can't be raised past the hard ceilings."
+      />
+      <CardBody className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {meter('Searches (last 24h)', usage?.searches_today, limits.max_upwork_searches_per_day)}
+          {meter('Upwork calls (last 24h)', usage?.calls_today, limits.max_upwork_calls_per_day)}
+          {meter('Full job fetches (last 24h)', usage?.fetches_today, limits.max_job_fetches_per_day)}
+          {meter('Proposal drafts (last 24h)', usage?.proposals_today, limits.max_proposals_per_day)}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {SAFETY_FIELDS.map((f) => (
+            <Field key={f.key} label={f.label} hint={f.hint} error={errors[`usage_limits.${f.key}`]}>
+              <Input
+                type="number"
+                min={f.min ? UPWORK_SAFETY_CEILINGS[f.key] : 1}
+                max={f.min ? undefined : UPWORK_SAFETY_CEILINGS[f.key]}
+                step={1}
+                value={limits[f.key]}
+                onChange={(e) => update((d) => ({ ...d, usage_limits: { ...d.usage_limits, [f.key]: Math.round(Number(e.target.value) || 0) } }))}
+              />
+            </Field>
+          ))}
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
 export function UsageTab({ deploymentsThisMonth }: { deploymentsThisMonth: number | undefined }) {
   const { draft, update, errors } = usePrefs();
   const limits = draft.usage_limits;
@@ -207,6 +265,7 @@ export function UsageTab({ deploymentsThisMonth }: { deploymentsThisMonth: numbe
           </ul>
         </CardBody>
       </Card>
+      <SafetyCard />
       <Card>
         <CardHeader title="Agent limits" />
         <CardBody className="grid gap-4 sm:grid-cols-2">

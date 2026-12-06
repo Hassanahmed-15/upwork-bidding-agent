@@ -15,7 +15,7 @@ import { sanitiseUntrusted, wrapUntrusted } from '../src/llm/prompts';
 import { planSearch, rankSearchTools } from '../src/upwork/discovery';
 import { extractJobsFromToolResult, normaliseUpworkJob } from '../src/upwork/normalize';
 import { recommendModels } from '../src/core/models';
-import { DEFAULT_PREFERENCES as DEFAULT_PREFS_FOR_TEST, DemoPlanSchema } from '@uba/shared';
+import { DEFAULT_PREFERENCES as DEFAULT_PREFS_FOR_TEST, DemoPlanSchema, UsageLimitsSchema } from '@uba/shared';
 
 describe('Upwork MCP job normalisation', () => {
   const graphQlJob = {
@@ -73,6 +73,59 @@ describe('Upwork MCP read-only allowlist', () => {
     for (const w of ['upwork__manage_proposals', 'upwork__send_message', 'upwork__manage_offers', 'upwork__respond_to_offer', 'upwork__save_job', 'upwork__set_tool_permission', 'upwork__update_profile', 'upwork__post_job']) {
       expect(isReadOnlyTool(w)).toBe(false);
     }
+  });
+});
+
+describe('Upwork safety governor', () => {
+  const limits = UsageLimitsSchema.parse({});
+  const fresh = () => ({ dataDir: mkdtempSync(join(tmpdir(), 'uba-guard-')) });
+
+  it('enforces the minimum gap between searches', async () => {
+    const { assertSearchAllowed, recordUsage, UpworkLimitError } = await import('../src/core/usage-guard');
+    const cfg = fresh();
+    assertSearchAllowed(cfg, limits);
+    recordUsage(cfg, { kind: 'search_run' });
+    expect(() => assertSearchAllowed(cfg, limits)).toThrow(UpworkLimitError);
+    expect(() => assertSearchAllowed(cfg, limits)).toThrow(/at least 15 minutes apart/);
+    expect(() => assertSearchAllowed(cfg, limits, Date.now() + 16 * 60_000)).not.toThrow();
+  });
+
+  it('caps searches per rolling 24 hours', async () => {
+    const { assertSearchAllowed, recordUsage } = await import('../src/core/usage-guard');
+    const cfg = fresh();
+    const base = Date.now() - 20 * 3600_000;
+    for (let i = 0; i < limits.max_upwork_searches_per_day; i++) recordUsage(cfg, { kind: 'search_run' }, new Date(base + i * 3600_000));
+    expect(() => assertSearchAllowed(cfg, limits)).toThrow(/6\/6 searches/);
+    expect(() => assertSearchAllowed(cfg, limits, base + 25 * 3600_000)).not.toThrow();
+  });
+
+  it('paces calls and caps total calls and job fetches', async () => {
+    const { guardCall } = await import('../src/core/usage-guard');
+    const cfg = fresh();
+    const waits: number[] = [];
+    const sleep = async (ms: number) => void waits.push(ms);
+    await guardCall(cfg, limits, 'upwork__find_jobs', 'search', sleep);
+    await guardCall(cfg, limits, 'upwork__find_jobs', 'search', sleep);
+    expect(waits[0]).toBeGreaterThan(3000); // second call waited ~4s
+    const tight = { ...limits, max_job_fetches_per_day: 1 };
+    await guardCall(cfg, tight, 'upwork__find_jobs', 'get', sleep);
+    await expect(guardCall(cfg, tight, 'upwork__find_jobs', 'get', sleep)).rejects.toThrow(/full job fetches/);
+    await expect(guardCall(cfg, { ...limits, max_upwork_calls_per_day: 3 }, 'upwork__find_jobs', 'search', sleep)).rejects.toThrow(/Upwork calls/);
+  });
+
+  it('settings cannot raise limits past the hard ceilings', () => {
+    expect(UsageLimitsSchema.safeParse({ max_upwork_searches_per_day: 100 }).success).toBe(false);
+    expect(UsageLimitsSchema.safeParse({ min_minutes_between_searches: 1 }).success).toBe(false);
+    expect(UsageLimitsSchema.safeParse({ upwork_call_spacing_seconds: 0 }).success).toBe(false);
+  });
+
+  it('flags near-duplicate proposals', async () => {
+    const { proposalSimilarity, rememberProposal } = await import('../src/core/usage-guard');
+    const cfg = fresh();
+    const a = 'I built a quick demo for your bakery site with an online order form and menu. I can finish the full site in two weeks. Which payment provider do you use?';
+    rememberProposal(cfg, a);
+    expect(proposalSimilarity(cfg, a.replace('bakery', 'cafe'))).toBeGreaterThan(0.6);
+    expect(proposalSimilarity(cfg, 'Your law firm needs a calm, trustworthy site with a consultation booking flow. Do you already have brand colours?')).toBeLessThan(0.2);
   });
 });
 

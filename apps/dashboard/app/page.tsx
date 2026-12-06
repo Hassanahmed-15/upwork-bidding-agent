@@ -22,6 +22,7 @@ import { ActivityFeed } from '@/components/activity-feed';
 import { cn, timeAgo } from '@/lib/format';
 import { rpc, supabase } from '@/lib/supabase';
 import { unwrap, useAgentStatus, useQuery } from '@/lib/hooks';
+import { useUpworkSafety } from '@/lib/safety';
 import type { ActivityRow, DashboardStats, JobRow } from '@/lib/types';
 
 const PAGES_FREE_DEPLOYS = 500;
@@ -79,6 +80,7 @@ export default function OverviewPage() {
     { realtime: ['jobs'] },
   );
   const agent = useAgentStatus();
+  const safety = useUpworkSafety();
   const s = stats.data;
 
   async function runSearch() {
@@ -102,9 +104,18 @@ export default function OverviewPage() {
         description="What the agent has found, what needs your decision, and what it's working on."
         actions={
           <>
-            <Button variant="primary" icon={<Search className="size-4" />} loading={searching} onClick={runSearch}>
-              Run search now
-            </Button>
+            <div className="flex flex-col items-end gap-1">
+              <Button variant="primary" icon={<Search className="size-4" />} loading={searching} onClick={runSearch} disabled={!!safety.searchBlocked} title={safety.searchBlocked ?? undefined}>
+                Run search now
+              </Button>
+              <span className="text-xs text-muted" data-testid="upwork-safety-meter">
+                {safety.searchBlocked
+                  ? safety.searchBlocked
+                  : safety.usage
+                    ? `Upwork safety: ${safety.usage.searches_today}/${safety.usage.limits.max_upwork_searches_per_day} searches today`
+                    : 'Upwork safety limits are enforced by the agent'}
+              </span>
+            </div>
           </>
         }
       />

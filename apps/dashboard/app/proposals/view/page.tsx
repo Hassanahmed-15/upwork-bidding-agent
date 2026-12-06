@@ -9,6 +9,7 @@ import { useToast } from '@/components/toast';
 import { JobStatusBadge } from '@/components/status';
 import { formatDate, formatMoney, hostOf, timeAgo } from '@/lib/format';
 import { errorMessage, rpc, supabase } from '@/lib/supabase';
+import { useUpworkSafety } from '@/lib/safety';
 import { unwrap, useQuery } from '@/lib/hooks';
 import type { JobRow, ProposalRow } from '@/lib/types';
 
@@ -40,6 +41,7 @@ function ProposalInner() {
   const [instructions, setInstructions] = useState('');
   const [busy, setBusy] = useState<null | 'regen' | 'submit'>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const safety = useUpworkSafety();
 
   const p = q.data?.proposal;
   useEffect(() => {
@@ -368,6 +370,7 @@ function ProposalInner() {
         }
       >
         <p className="text-sm text-muted">This updates the job status to Submitted and records it in the activity log.</p>
+        {safety.submissionWarning && <Notice tone="warning" className="mt-3">{safety.submissionWarning}</Notice>}
       </Dialog>
     </>
   );

@@ -6,6 +6,7 @@ import { enforceProposalStyle, fallbackBid, formatBudget, matchPortfolio, Propos
 import type { JobBundle } from '../core/api';
 import { activity, dashboardLink, llmOpts, model, withRun, type AgentContext } from '../core/context';
 import { PROMPTS, wrapUntrusted } from '../llm/prompts';
+import { proposalSimilarity, rememberProposal, usageNow } from '../core/usage-guard';
 
 export interface ProposalDraft {
   body: string;
@@ -106,6 +107,10 @@ export async function writeProposal(ctx: AgentContext, bundle: JobBundle, opts: 
     });
     const withNote = ctx.prefs.proposal_ai_disclosure ? `${final.text}\n\n${AI_NOTE}` : final.text;
     const style = enforceProposalStyle(withNote);
+    const similarity = proposalSimilarity(ctx.cfg, style.text);
+    if (similarity > 0.6) {
+      style.warnings.push(`${Math.round(similarity * 100)}% similar to one of your recent proposals. Upwork can treat repeated templates as spam: personalise it before sending.`);
+    }
     const bidAmount = out.suggested_bid_amount ?? a?.suggested_bid_amount ?? fallbackBid(job, a?.estimated_hours ?? null, ctx.prefs.min_hourly_rate);
     const draft: ProposalDraft = {
       body: style.text,
@@ -122,6 +127,13 @@ export async function writeProposal(ctx: AgentContext, bundle: JobBundle, opts: 
 
 export async function proposalTask(ctx: AgentContext, jobId: string, opts: { instructions?: string; taskId?: string } = {}): Promise<Record<string, unknown>> {
   const bundle = await ctx.api.getJob(jobId);
+  const used = usageNow(ctx.cfg, ctx.prefs.usage_limits).proposals_today;
+  if (used >= ctx.prefs.usage_limits.max_proposals_per_day) {
+    const msg = `Safety limit: ${used}/${ctx.prefs.usage_limits.max_proposals_per_day} proposal drafts in the last 24 hours. Use Retry on this job tomorrow; high-volume bidding can be flagged by Upwork.`;
+    if (bundle.job.status === 'WRITING_PROPOSAL') await ctx.api.transition(jobId, 'FAILED', msg, { failureReason: msg });
+    await activity(ctx, 'warn', 'proposal_limit', msg, jobId);
+    return { skipped: msg };
+  }
   if (bundle.job.status !== 'WRITING_PROPOSAL') {
     if (bundle.job.status === 'TESTING') await ctx.api.transition(jobId, 'WRITING_PROPOSAL', 'Writing proposal');
     else return { skipped: `job is ${bundle.job.status}` };
@@ -140,6 +152,7 @@ export async function proposalTask(ctx: AgentContext, jobId: string, opts: { ins
     model: model(ctx, 'proposal_writer'),
     style_report: draft.styleReport,
   });
+  rememberProposal(ctx.cfg, draft.body);
   await ctx.api.transition(jobId, 'READY_FOR_REVIEW', `Proposal v${saved.version} drafted`);
   await activity(ctx, 'success', 'proposal_ready', `Proposal ready for "${bundle.job.title}" (review and submit manually on Upwork)`, jobId);
   await ctx.notifier.notify({
