@@ -109,19 +109,19 @@ function client(o: Obj): ClientInfo {
   if (city) info.city = city;
   const rating = num(both(['totalFeedback', 'feedbackScore', 'rating', 'score', 'stats.score', 'avgFeedback']));
   if (rating != null && rating >= 0 && rating <= 5) info.rating = Math.round(rating * 100) / 100;
-  const reviews = int(both(['totalReviews', 'feedbackCount', 'reviewsCount', 'reviews']));
+  const reviews = int(both(['totalReviews', 'total_reviews', 'feedbackCount', 'reviewsCount', 'reviews']));
   if (reviews != null && reviews >= 0) info.reviews_count = reviews;
-  const spent = num(both(['totalSpent', 'spent', 'totalCharges', 'stats.totalCharges']));
+  const spent = num(both(['totalSpent', 'total_spent', 'spent', 'totalCharges', 'stats.totalCharges']));
   if (spent != null && spent >= 0) info.total_spent = spent;
   const hires = int(both(['totalHires', 'hires', 'stats.totalHires', 'totalJobsWithHires']));
   if (hires != null && hires >= 0) info.total_hires = hires;
-  const posted = int(both(['totalPostedJobs', 'postedJobs', 'jobsPosted', 'totalJobsPosted', 'stats.totalPostedJobs']));
+  const posted = int(both(['totalPostedJobs', 'total_posted_jobs', 'postedJobs', 'jobsPosted', 'totalJobsPosted', 'stats.totalPostedJobs']));
   if (posted != null && posted >= 0) info.jobs_posted = posted;
   const hireRate = num(both(['hireRate', 'hire_rate']));
   if (hireRate != null) info.hire_rate = hireRate <= 1 ? Math.round(hireRate * 100) : Math.min(100, Math.round(hireRate));
   const openJobs = int(both(['openJobs', 'activeJobs']));
   if (openJobs != null && openJobs >= 0) info.open_jobs = openJobs;
-  const verified = bool(both(['paymentVerificationStatus', 'paymentVerified', 'isPaymentMethodVerified', 'verificationStatus']));
+  const verified = bool(both(['paymentVerificationStatus', 'paymentVerified', 'isPaymentMethodVerified', 'verificationStatus', 'verification_status']));
   if (verified != null) info.payment_verified = verified;
   const since = str(both(['memberSince', 'createdDateTime', 'joinedAt']));
   if (since) info.member_since = since;
@@ -149,12 +149,15 @@ export function normaliseUpworkJob(o: Obj): NormalizedJob | null {
   const rawId = str(pick(o, ['ciphertext', 'cipherText', 'jobCiphertext', 'id', 'jobId', 'uid', 'key']));
   const urlRaw = str(pick(o, ['url', 'jobUrl', 'link', 'href', 'publicUrl']));
   const upworkId = extractUpworkJobId(rawId) ?? extractUpworkJobId(urlRaw);
-  const url = urlRaw && /^https?:\/\//.test(urlRaw) ? urlRaw : upworkId ? `https://www.upwork.com/jobs/${upworkId}` : null;
+  // Prefer the clean canonical URL (Upwork adds tracking parameters to MCP links).
+  const url = upworkId ? `https://www.upwork.com/jobs/${upworkId}` : urlRaw && /^https?:\/\//.test(urlRaw) ? urlRaw : null;
   const type = jobType(o);
   const fixed = type === 'fixed' ? num(pick(o, ['fixedPrice', 'fixed_budget', 'amount', 'budget.amount', 'budget'])) : null;
-  const hMin = type === 'hourly' ? num(pick(o, ['hourlyBudgetMin', 'hourlyBudget.min', 'hourly_min', 'hourlyRate.min'])) : null;
-  const hMax = type === 'hourly' ? num(pick(o, ['hourlyBudgetMax', 'hourlyBudget.max', 'hourly_max', 'hourlyRate.max'])) : null;
-  const proposalsText = str(pick(o, ['proposalsTier', 'proposals', 'totalApplicantsText', 'applicants']));
+  // Upwork MCP gives hourly budgets as a string like "15.00–35.00/hr".
+  const rateRange = type === 'hourly' ? str(pick(o, ['budget']))?.match(/([\d.,]+)\s*[–-]\s*([\d.,]+)/) : null;
+  const hMin = type === 'hourly' ? num(pick(o, ['hourlyBudgetMin', 'hourlyBudget.min', 'hourly_min', 'hourlyRate.min'])) ?? (rateRange ? num(rateRange[1]) : null) : null;
+  const hMax = type === 'hourly' ? num(pick(o, ['hourlyBudgetMax', 'hourlyBudget.max', 'hourly_max', 'hourlyRate.max'])) ?? (rateRange ? num(rateRange[2]) : null) : null;
+  const proposalsText = str(pick(o, ['proposalsTier', 'proposals_tier', 'proposals', 'totalApplicantsText', 'applicants']));
   const proposalsNum = int(pick(o, ['totalApplicants', 'proposalCount', 'numberOfProposals']));
   const range = proposalsNum != null ? { min: proposalsNum, max: proposalsNum } : parseProposalRange(proposalsText);
 
@@ -162,7 +165,7 @@ export function normaliseUpworkJob(o: Obj): NormalizedJob | null {
     upwork_job_id: upworkId ?? (rawId && rawId.length <= 64 ? rawId : null),
     url,
     title: title.slice(0, 500),
-    description: (str(pick(o, ['description', 'snippet', 'content', 'body'])) ?? '').slice(0, 50000),
+    description: (str(pick(o, ['description', 'description_snippet', 'snippet', 'content', 'body'])) ?? '').slice(0, 50000),
     job_type: type,
     fixed_budget: fixed,
     hourly_min: hMin,
@@ -177,9 +180,9 @@ export function normaliseUpworkJob(o: Obj): NormalizedJob | null {
     proposals_text: proposalsText ?? (proposalsNum != null ? String(proposalsNum) : null),
     proposals_min: range.min,
     proposals_max: range.max,
-    interviewing_count: int(pick(o, ['totalInterviewed', 'interviewing', 'interviewingCount', 'clientActivity.totalInterviewed'])),
-    invites_sent: int(pick(o, ['invitesSent', 'totalInvitedToInterview', 'clientActivity.invitesSent'])),
-    posted_at: isoDate(pick(o, ['publishedDateTime', 'createdDateTime', 'postedOn', 'postedAt', 'createdAt', 'date_created', 'publishTime'])),
+    interviewing_count: int(pick(o, ['totalInterviewed', 'interviewing', 'interviewingCount', 'clientActivity.totalInterviewed', 'job_activity.invited_to_interview'])),
+    invites_sent: int(pick(o, ['invitesSent', 'totalInvitedToInterview', 'clientActivity.invitesSent', 'job_activity.invites_sent'])),
+    posted_at: isoDate(pick(o, ['publishedDateTime', 'published_date', 'createdDateTime', 'created_date', 'postedOn', 'postedAt', 'createdAt', 'date_created', 'publishTime'])),
     source: 'upwork_mcp' as const,
     source_data: o,
   };

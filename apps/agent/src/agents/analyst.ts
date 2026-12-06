@@ -19,6 +19,8 @@ import { activity, dashboardLink, llmOpts, model, withRun, type AgentContext } f
 import { logger } from '../core/log';
 import { PROMPTS, wrapUntrusted } from '../llm/prompts';
 import { brandLeaks, inventBrand, properNames } from '../demo/privacy';
+import { fetchJobDetails } from '../upwork/discovery';
+import { UpworkSession } from '../upwork/mcp';
 
 const log = logger('analyst');
 
@@ -66,6 +68,22 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
   }
 
   await ctx.api.transition(jobId, 'ANALYSING', 'Analysis requested by user');
+
+  // Search results only carry a description snippet. For the one job you chose, fetch the
+  // full posting from Upwork (a specific, user-directed request) and use it for this analysis
+  // only; it is not stored (minimum-necessary, API & MCP Terms §4.2).
+  if (job.source === 'upwork_mcp' && (job.upwork_job_id || job.url)) {
+    const session = new UpworkSession(ctx.cfg);
+    try {
+      await session.connect();
+      const full = await fetchJobDetails(session, job.upwork_job_id ?? job.url!);
+      if (full && full.description.length > job.description.length) job.description = full.description;
+    } catch (err) {
+      log.info(`Full job details unavailable, using the stored snippet: ${(err as Error).message}`);
+    } finally {
+      await session.close();
+    }
+  }
   await activity(ctx, 'info', 'analysis_started', `Analysing "${job.title}" (requested by you)`, jobId);
 
   const facts = describeJobFacts(job);

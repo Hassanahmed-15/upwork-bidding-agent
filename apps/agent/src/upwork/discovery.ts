@@ -18,9 +18,42 @@ const LIMIT_KEYS = ['limit', 'first', 'count', 'pageSize', 'page_size', 'perPage
 
 export interface SearchToolPlan {
   tool: McpToolInfo;
+  /** 'flat': {query, limit}; 'action': Upwork's {action, org_uid, params:{...}} style. */
+  style: 'flat' | 'action';
   queryKey: string;
   limitKey: string | null;
   extra: (prefs: Preferences) => Record<string, unknown>;
+}
+
+/** Params schema of an action-style tool branch, e.g. find_jobs {action:'search'}. */
+function actionParams(tool: McpToolInfo, action: string): Record<string, JsonSchema> | null {
+  const schema = tool.inputSchema as JsonSchema & { allOf?: { if?: { properties?: { action?: { const?: string } } }; then?: { properties?: { params?: JsonSchema } } }[] };
+  const actionEnum = (schema.properties?.action as JsonSchema | undefined)?.enum ?? [];
+  if (!actionEnum.includes(action)) return null;
+  const branch = (schema.allOf ?? []).find((b) => b.if?.properties?.action?.const === action);
+  return (branch?.then?.properties?.params?.properties as Record<string, JsonSchema> | undefined) ?? null;
+}
+
+/**
+ * Translate YOUR preferences into the search tool's own filter parameters, so Upwork does
+ * the filtering with criteria you specified (API & MCP Terms §5.9(a)). Only parameters the
+ * tool declares are sent.
+ */
+export function userFilterParams(prefs: Preferences, props: Record<string, JsonSchema>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const has = (k: string) => k in props;
+  if (has('job_type') && prefs.job_type_preference !== 'any') out.job_type = prefs.job_type_preference;
+  if (has('budget_min') && prefs.min_budget != null) out.budget_min = prefs.min_budget;
+  if (has('budget_max') && prefs.max_budget != null) out.budget_max = prefs.max_budget;
+  if (has('rate_min') && prefs.min_hourly_rate != null) out.rate_min = prefs.min_hourly_rate;
+  if (has('client_hires_min') && prefs.min_client_hires != null) out.client_hires_min = prefs.min_client_hires;
+  if (has('proposals_max') && prefs.max_proposals != null) out.proposals_max = prefs.max_proposals;
+  if (has('verified_payment_only') && prefs.require_payment_verified) out.verified_payment_only = true;
+  if (has('experience_level') && prefs.experience_levels.length === 1) {
+    out.experience_level = { entry: 'entry_level', intermediate: 'intermediate', expert: 'expert' }[prefs.experience_levels[0]!];
+  }
+  if (has('sort')) out.sort = 'recency';
+  return out;
 }
 
 function propsOf(tool: McpToolInfo): Record<string, JsonSchema> {
@@ -57,6 +90,13 @@ export function planSearch(tools: McpToolInfo[]): { plan: SearchToolPlan | null;
     return { plan: null, reason: `No job-search tool is available to this Upwork account (tools: ${tools.map((t) => t.name).join(', ') || 'none'}). Use "Import job" in the dashboard.` };
   }
   for (const tool of ranked) {
+    const searchParams = actionParams(tool, 'search');
+    if (searchParams && 'query' in searchParams) {
+      return {
+        plan: { tool, style: 'action', queryKey: 'query', limitKey: 'limit' in searchParams ? 'limit' : null, extra: (prefs) => userFilterParams(prefs, searchParams) },
+        reason: `Using MCP tool "${tool.name}" (searches only when you start them; your filters applied by Upwork)`,
+      };
+    }
     const props = propsOf(tool);
     const required = (tool.inputSchema as JsonSchema).required ?? [];
     const queryKey = findKey(props, QUERY_KEYS);
@@ -84,7 +124,7 @@ export function planSearch(tools: McpToolInfo[]): { plan: SearchToolPlan | null;
       }
       return out;
     };
-    return { plan: { tool, queryKey, limitKey, extra }, reason: `Using MCP tool "${tool.name}"` };
+    return { plan: { tool, style: 'flat', queryKey, limitKey, extra }, reason: `Using MCP tool "${tool.name}"` };
   }
   return { plan: null, reason: `Found possible search tools (${ranked.map((t) => t.name).join(', ')}) but none accept a keyword query we can supply.` };
 }
@@ -106,12 +146,20 @@ export async function discoverJobs(session: UpworkSession, prefs: Preferences): 
   const byKey = new Map<string, NormalizedJob>();
   const errors: string[] = [];
 
+  const orgUid = plan.style === 'action' ? await talentOrgUid(session) : null;
+  if (plan.style === 'action' && !orgUid) return { jobs: [], toolUsed: null, note: 'Could not find your freelancer (TALENT) account via list_accounts.', errors: [] };
+
   for (const kw of keywords) {
     if (byKey.size >= max) break;
-    const args: Record<string, unknown> = { [plan.queryKey]: kw, ...plan.extra(prefs) };
-    if (plan.limitKey) {
-      const limitSchema = propsOf(plan.tool)[plan.limitKey];
-      args[plan.limitKey] = limitSchema?.type === 'string' ? String(perQuery) : perQuery;
+    let args: Record<string, unknown>;
+    if (plan.style === 'action') {
+      args = { action: 'search', org_uid: orgUid, params: { query: kw, ...plan.extra(prefs), ...(plan.limitKey ? { limit: Math.min(10, perQuery) } : {}) } };
+    } else {
+      args = { [plan.queryKey]: kw, ...plan.extra(prefs) };
+      if (plan.limitKey) {
+        const limitSchema = propsOf(plan.tool)[plan.limitKey];
+        args[plan.limitKey] = limitSchema?.type === 'string' ? String(perQuery) : perQuery;
+      }
     }
     try {
       const result = await session.callTool(plan.tool.name, args);
@@ -135,8 +183,33 @@ export async function discoverJobs(session: UpworkSession, prefs: Preferences): 
   return { jobs: [...byKey.values()], toolUsed: plan.tool.name, note: reason, errors };
 }
 
+/** Your freelancer account id (role TALENT) from the read-only list_accounts tool. */
+export async function talentOrgUid(session: UpworkSession): Promise<string | null> {
+  const cached = (session as unknown as { _orgUid?: string })._orgUid;
+  if (cached) return cached;
+  if (!session.tools.some((t) => t.name === 'upwork__list_accounts')) return null;
+  const res = (await session.callTool('upwork__list_accounts', {})) as { structuredContent?: unknown; content?: { type: string; text?: string }[] };
+  let data: { accounts?: { org_uid?: string; role?: string }[] } | undefined;
+  try {
+    data = (res.structuredContent ?? JSON.parse(res.content?.find((c) => c.type === 'text')?.text ?? '{}')) as typeof data;
+  } catch {
+    return null;
+  }
+  const uid = data?.accounts?.find((a) => a.role === 'TALENT')?.org_uid ?? null;
+  if (uid) (session as unknown as { _orgUid?: string })._orgUid = uid;
+  return uid;
+}
+
 /** Try to fetch one job's details by id/URL if the account has such a tool. */
 export async function fetchJobDetails(session: UpworkSession, idOrUrl: string): Promise<NormalizedJob | null> {
+  const finder = session.tools.find((t) => actionParams(t, 'get') && actionParams(t, 'search'));
+  if (finder) {
+    const orgUid = await talentOrgUid(session);
+    if (!orgUid) return null;
+    const result = await session.callTool(finder.name, { action: 'get', org_uid: orgUid, params: { id: idOrUrl } });
+    const raw = extractJobsFromToolResult(result);
+    return raw.length ? normaliseUpworkJob(raw[0]!) : null;
+  }
   const tool = session.tools.find((t) => /job/i.test(t.name) && /(get|detail|fetch|read|view)/i.test(t.name) && !/proposal|contract|talent/i.test(t.name));
   if (!tool) return null;
   const props = propsOf(tool);

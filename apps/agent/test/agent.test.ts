@@ -15,7 +15,7 @@ import { sanitiseUntrusted, wrapUntrusted } from '../src/llm/prompts';
 import { planSearch, rankSearchTools } from '../src/upwork/discovery';
 import { extractJobsFromToolResult, normaliseUpworkJob } from '../src/upwork/normalize';
 import { recommendModels } from '../src/core/models';
-import { DemoPlanSchema } from '@uba/shared';
+import { DEFAULT_PREFERENCES as DEFAULT_PREFS_FOR_TEST, DemoPlanSchema } from '@uba/shared';
 
 describe('Upwork MCP job normalisation', () => {
   const graphQlJob = {
@@ -73,6 +73,55 @@ describe('Upwork MCP read-only allowlist', () => {
     for (const w of ['upwork__manage_proposals', 'upwork__send_message', 'upwork__manage_offers', 'upwork__respond_to_offer', 'upwork__save_job', 'upwork__set_tool_permission', 'upwork__update_profile', 'upwork__post_job']) {
       expect(isReadOnlyTool(w)).toBe(false);
     }
+  });
+});
+
+describe('Upwork MCP find_jobs format', () => {
+  const findJob = {
+    id: '2129690000000000001',
+    url: 'https://www.upwork.com/jobs/~021996000000000001?utm_campaign=LLM_other_MCP_jobpost&utm_source=other',
+    title: 'Landing page for a SaaS',
+    description_snippet: 'Need a responsive landing page...',
+    job_type: 'hourly',
+    budget: '15.00–35.00/hr',
+    experience_level: 'intermediate',
+    proposals_tier: 'Fewer than 5',
+    published_date: '2026-12-06T21:40:28.613Z',
+    skills: ['React', 'Tailwind CSS'],
+    client: { country: 'United States', rating: 5, total_reviews: 3, total_spent: '$11,381.68', total_posted_jobs: 7, verification_status: 'VERIFIED' },
+    job_activity: { invited_to_interview: 1, invites_sent: 2, total_hired: 0 },
+  };
+  it('maps the official server response', () => {
+    const j = normaliseUpworkJob(findJob)!;
+    expect(j).toMatchObject({
+      upwork_job_id: '~021996000000000001',
+      url: 'https://www.upwork.com/jobs/~021996000000000001',
+      job_type: 'hourly',
+      hourly_min: 15,
+      hourly_max: 35,
+      description: 'Need a responsive landing page...',
+      proposals_min: 0,
+      proposals_max: 4,
+      interviewing_count: 1,
+      invites_sent: 2,
+      posted_at: '2026-12-06T21:40:28.613Z',
+    });
+    expect(j.client).toMatchObject({ country: 'United States', rating: 5, reviews_count: 3, total_spent: 11381.68, jobs_posted: 7, payment_verified: true });
+  });
+  it('plans an action-style search with your filters applied by Upwork', () => {
+    const tool = {
+      name: 'upwork__find_jobs',
+      description: 'Marketplace job postings: search them by keywords and filters',
+      inputSchema: {
+        type: 'object',
+        properties: { action: { enum: ['search', 'get', 'smart_search'] }, org_uid: { type: 'string' }, params: { type: 'object' } },
+        allOf: [{ if: { properties: { action: { const: 'search' } } }, then: { properties: { params: { properties: { query: { type: 'string' }, limit: { type: 'integer' }, job_type: { enum: ['fixed', 'hourly'] }, budget_min: { type: 'number' }, verified_payment_only: { type: 'boolean' }, sort: { enum: ['recency'] } } } } } }],
+      },
+    };
+    const { plan } = planSearch([tool]);
+    expect(plan?.style).toBe('action');
+    const extra = plan!.extra({ ...DEFAULT_PREFS_FOR_TEST, job_type_preference: 'fixed', min_budget: 300, require_payment_verified: true });
+    expect(extra).toEqual({ job_type: 'fixed', budget_min: 300, verified_payment_only: true, sort: 'recency' });
   });
 });
 

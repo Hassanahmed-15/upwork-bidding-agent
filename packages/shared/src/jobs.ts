@@ -101,7 +101,7 @@ export type NormalizedJob = z.infer<typeof NormalizedJobSchema>;
 export function parseProposalRange(text: string | null | undefined): { min: number | null; max: number | null } {
   if (!text) return { min: null, max: null };
   const t = text.toLowerCase().trim();
-  let m = t.match(/less than\s*(\d+)/);
+  let m = t.match(/(?:less|fewer) than\s*(\d+)/);
   if (m) return { min: 0, max: Number(m[1]) - 1 };
   m = t.match(/(\d+)\s*(?:to|-|–)\s*(\d+)/);
   if (m) return { min: Number(m[1]), max: Number(m[2]) };
