@@ -37,15 +37,14 @@ export async function localRun(opts: { jobFile: string; approve: boolean; requir
   const before = await api.getJob(jobId);
   const res =
     before.analysis && before.job.status !== 'DISCOVERED' && !opts.force
-      ? { outcome: `reused existing analysis (${before.job.status})`, score: before.analysis.score }
+      ? { outcome: `reused existing analysis (${before.job.status})` }
       : await analyseJob(ctx, jobId, { force: opts.force });
   const bundle = await api.getJob(jobId);
   const a = bundle.analysis;
-  log.info(`Analysis: ${res.outcome}, score ${res.score ?? '-'} in ${Math.round((Date.now() - t0) / 1000)}s`);
+  log.info(`Analysis: ${res.outcome} in ${Math.round((Date.now() - t0) / 1000)}s`);
   if (a) {
-    console.log('\n=== JOB ANALYSIS ===');
-    console.log(`Score: ${a.score}  ->  status ${bundle.job.status}`);
-    for (const [k, v] of Object.entries(a.score_breakdown)) console.log(`  ${k.padEnd(22)} ${String(v.score).padStart(3)} x ${v.weight}% [${v.source}] ${v.reason.slice(0, 90)}`);
+    console.log('\n=== JOB BRIEF (no score: you decide) ===');
+    console.log(`Status: ${bundle.job.status}`);
     console.log(`Client wants: ${a.analysis.client_wants}`);
     console.log(`Pages: ${a.analysis.required_pages.join(', ')}`);
     console.log(`Difficulty: ${a.analysis.difficulty}, est ${a.analysis.estimated_hours ?? '?'}h; bid ${a.analysis.suggested_bid_amount ?? '?'} ${a.analysis.suggested_bid_type}; ${a.analysis.suggested_timeline}`);

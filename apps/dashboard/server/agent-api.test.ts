@@ -92,9 +92,10 @@ describe('agent API', () => {
     const { req } = await setup();
     const res = await req('/agent/config');
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { preferences: { timezone: string; scoring_weights: Record<string, number> } };
+    const json = (await res.json()) as { preferences: Record<string, unknown> & { timezone: string; ai_models: { default_model: string } } };
     expect(json.preferences.timezone).toBe('Asia/Karachi');
-    expect(json.preferences.scoring_weights.skills_match).toBe(25);
+    expect(json.preferences.ai_models.default_model).toBe('qwen3.5:9b');
+    expect(json.preferences).not.toHaveProperty('scoring_weights'); // no AI scoring (API & MCP Terms §5.9)
   });
 
   it('validates payloads', async () => {

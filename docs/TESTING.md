@@ -4,7 +4,7 @@
 
 ```bash
 npm test                      # runs everything below
-npm run test -w @uba/shared   # 18: state machine, URL canonicalisation, filters, scoring, schedules, proposal style, portfolio
+npm run test -w @uba/shared   # state machine, URL canonicalisation, filters, schedules, proposal style, portfolio
 npm run test -w @uba/agent    # 20: MCP normalisation, tool selection, injection hygiene, component validation, content
                               #     sanitising, plan normalisation, proposal guarantees, redaction, secret scan,
                               #     sandbox profile, wrangler error classes, model recommendation

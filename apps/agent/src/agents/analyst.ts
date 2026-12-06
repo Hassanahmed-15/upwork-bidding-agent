@@ -1,18 +1,14 @@
 /**
- * Job Analyst + Client Analyst + Website Planner.
- * DISCOVERED -> (filters) -> ANALYSING -> AWAITING_DEMO_APPROVAL | SHORTLISTED | ARCHIVED
- * Nothing is built here: qualifying jobs only reach AWAITING_DEMO_APPROVAL.
+ * Job Analyst + Website Planner, for jobs the USER chose.
+ * User picks a job -> ANALYSING -> AWAITING_DEMO_APPROVAL (brief + demo plan, no score).
+ * Nothing is built here, and no job is ranked, scored or recommended (Upwork API & MCP Terms §5.9).
  */
 import {
   applyPreferenceFilters,
-  ClientAnalysisOutputSchema,
-  computeJobScore,
-  decideFromScore,
   DemoPlanSchema,
   fallbackBid,
   formatBudget,
-  JobAnalysisOutputSchema,
-  type ClientAnalysisOutput,
+  JobBriefSchema,
   type DemoPlan,
   type JobAnalysisOutput,
   type JobStatus,
@@ -22,6 +18,7 @@ import type { JobRow } from '../core/api';
 import { activity, dashboardLink, llmOpts, model, withRun, type AgentContext } from '../core/context';
 import { logger } from '../core/log';
 import { PROMPTS, wrapUntrusted } from '../llm/prompts';
+import { brandLeaks, inventBrand, properNames } from '../demo/privacy';
 
 const log = logger('analyst');
 
@@ -56,38 +53,33 @@ export function describeJobFacts(job: Pick<JobRow, 'title' | 'job_type' | 'fixed
   ].join('\n');
 }
 
-export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskId?: string; force?: boolean } = {}): Promise<{ outcome: string; score?: number }> {
+/**
+ * Analyse ONE job the user chose (dashboard "Analyse this job", or a manual import).
+ * Produces a factual brief and a demo plan; never a score, ranking or recommendation
+ * (Upwork API & MCP Terms §5.9). The user then decides whether to approve a demo.
+ */
+export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskId?: string; force?: boolean } = {}): Promise<{ outcome: string }> {
   const bundle = await ctx.api.getJob(jobId);
   const job = bundle.job;
   if (!ANALYSABLE.includes(job.status)) {
     return { outcome: `skipped: job is ${job.status}` };
   }
 
-  // 1. Deterministic preference filters (no LLM time spent on excluded jobs).
-  const filter = applyPreferenceFilters(job, ctx.prefs);
-  if (filter.excluded && !opts.force) {
-    await ctx.api.markFiltered(jobId, filter.violations);
-    if (job.status !== 'ARCHIVED') await ctx.api.transition(jobId, 'ARCHIVED', `Filtered by preferences: ${filter.violations.join('; ')}`);
-    await activity(ctx, 'info', 'job_filtered', `Archived "${job.title}": ${filter.violations[0]}`, jobId, { violations: filter.violations });
-    return { outcome: 'filtered' };
-  }
-
-  await ctx.api.transition(jobId, 'ANALYSING', opts.force ? 'Re-analysis requested' : 'Analysis started');
-  await activity(ctx, 'info', 'analysis_started', `Analysing "${job.title}"`, jobId);
+  await ctx.api.transition(jobId, 'ANALYSING', 'Analysis requested by user');
+  await activity(ctx, 'info', 'analysis_started', `Analysing "${job.title}" (requested by you)`, jobId);
 
   const facts = describeJobFacts(job);
   const post = wrapUntrusted('untrusted_job_post', `${job.title}\n\n${job.description}`);
 
-  // 2. Job analysis.
   const analysis = await withRun(ctx, 'job_analyst', { jobId, taskId: opts.taskId, model: model(ctx, 'job_analyst'), input: job.title }, async (run) => {
-    const { data, usage } = await ctx.llm.json(JobAnalysisOutputSchema, {
+    const { data, usage } = await ctx.llm.json(JobBriefSchema, {
       ...llmOpts(ctx, 'job_analyst'),
       system: PROMPTS.job_analyst,
-      maxTokens: 4000,
-      user: `FREELANCER PROFILE\n${freelancerProfile(ctx.prefs)}\n\nKNOWN JOB FACTS (from Upwork data; "Not available" means unknown)\n${facts}\n\nJOB POST\n${post}\n\nAnalyse this job.`,
+      maxTokens: 3000,
+      user: `FREELANCER PROFILE (for estimating effort and a fair bid)\n${freelancerProfile(ctx.prefs)}\n\nKNOWN JOB FACTS (from Upwork data; "Not available" means unknown)\n${facts}\n\nJOB POST\n${post}\n\nWrite the brief for this job.`,
     });
     run.addUsage(usage);
-    run.summary = `${data.client_wants.slice(0, 300)} | demo feasibility ${data.demo_feasibility.score}`;
+    run.summary = data.client_wants.slice(0, 300);
     const out = data as JobAnalysisOutput;
     if (out.suggested_bid_amount == null) {
       const bid = fallbackBid(job, out.estimated_hours, ctx.prefs.min_hourly_rate);
@@ -101,70 +93,53 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
   });
   await ctx.keepAlive();
 
-  // 3. Client analysis (only from real data).
-  let clientAnalysis: ClientAnalysisOutput | null = null;
-  try {
-    clientAnalysis = await withRun(ctx, 'client_analyst', { jobId, taskId: opts.taskId, model: model(ctx, 'client_analyst') }, async (run) => {
-      const { data, usage } = await ctx.llm.json(ClientAnalysisOutputSchema, {
-        ...llmOpts(ctx, 'client_analyst'),
-        system: PROMPTS.client_analyst,
-        maxTokens: 900,
-        user: `CLIENT STATISTICS (Not available = unknown, do not guess)\n${facts.split('\n').filter((l) => l.startsWith('Client') || l.startsWith('Proposals') || l.startsWith('Posted')).join('\n')}\n\nJOB POST (for tone only)\n${wrapUntrusted('untrusted_job_post', job.description, 4000)}`,
-      });
-      run.addUsage(usage);
-      run.summary = data.summary.slice(0, 500);
-      return data as ClientAnalysisOutput;
-    });
-  } catch (err) {
-    log.warn(`Client analysis failed for ${jobId}: ${(err as Error).message}`);
-  }
-
-  // 4. Weighted score.
-  const score = computeJobScore(job, ctx.prefs, analysis);
-  const decision = decideFromScore(score.total, ctx.prefs);
-
-  // 5. Demo plan for jobs that may be approved.
   let plan: DemoPlan | null = null;
-  if (decision !== 'archived') {
-    try {
-      plan = await planDemo(ctx, job, analysis, null, opts.taskId);
-    } catch (err) {
-      log.warn(`Demo planning failed for ${jobId}: ${(err as Error).message}`);
-    }
+  try {
+    plan = await planDemo(ctx, job, analysis, null, opts.taskId);
+  } catch (err) {
+    log.warn(`Demo planning failed for ${jobId}: ${(err as Error).message}`);
   }
 
   await ctx.api.saveAnalysis(jobId, {
     model: model(ctx, 'job_analyst'),
-    score: score.total,
-    score_breakdown: score.breakdown,
+    score: null,
+    score_breakdown: {},
     analysis,
-    client_analysis: clientAnalysis,
+    client_analysis: null,
     demo_plan: plan,
-    filter_unknowns: filter.unknowns,
-    notes: [...score.notes, ...(filter.excluded ? [`Forced analysis despite filters: ${filter.violations.join('; ')}`] : [])],
+    filter_unknowns: [],
+    notes: [],
   });
 
-  if (decision === 'awaiting_approval') {
-    await ctx.api.transition(jobId, 'AWAITING_DEMO_APPROVAL', `Score ${score.total} >= approval threshold ${ctx.prefs.approval_threshold}`);
-    await activity(ctx, 'success', 'approval_needed', `"${job.title}" scored ${score.total} and is awaiting your demo approval`, jobId, { score: score.total });
-    await ctx.notifier.notify({
-      event: 'approval_needed',
-      jobId,
-      title: `Demo approval needed (score ${score.total})`,
-      body: `${job.title}\n${formatBudget(job)}\n\n${analysis.client_wants.slice(0, 400)}`,
-      links: [
-        { label: 'Review & approve', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) },
-        { label: 'Upwork job', url: job.url },
-      ],
-    });
-  } else if (decision === 'shortlisted') {
-    await ctx.api.transition(jobId, 'SHORTLISTED', `Score ${score.total} (shortlist threshold ${ctx.prefs.shortlist_threshold})`);
-    await activity(ctx, 'info', 'job_shortlisted', `"${job.title}" shortlisted with score ${score.total}`, jobId);
-  } else {
-    await ctx.api.transition(jobId, 'ARCHIVED', `Score ${score.total} below shortlist threshold ${ctx.prefs.shortlist_threshold}`);
-    await activity(ctx, 'info', 'job_archived', `"${job.title}" archived with score ${score.total}`, jobId);
+  await ctx.api.transition(jobId, 'AWAITING_DEMO_APPROVAL', 'Brief ready for your decision');
+  await activity(ctx, 'success', 'approval_needed', `Brief ready for "${job.title}". Approve, reject or save it for later.`, jobId);
+  // No job details in notifications: MCP outputs may not be shared outside this app (§8.6).
+  await ctx.notifier.notify({
+    event: 'approval_needed',
+    jobId,
+    title: 'A job brief is ready for your review',
+    body: 'Open the dashboard to read it and decide whether to build a demo.',
+    links: [{ label: 'Open in dashboard', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }],
+  });
+  return { outcome: 'awaiting_approval' };
+}
+
+/**
+ * Apply the user's own preference filters to newly found jobs (deterministic, no AI).
+ * Filtering by criteria the user specified is allowed under §5.9(a); jobs that pass
+ * stay in DISCOVERED, in Upwork's order, until the user picks one.
+ */
+export async function applyUserFilters(ctx: AgentContext, jobIds: string[]): Promise<{ hidden: number }> {
+  let hidden = 0;
+  for (const id of jobIds) {
+    const { job } = await ctx.api.getJob(id);
+    const filter = applyPreferenceFilters(job, ctx.prefs);
+    if (!filter.excluded) continue;
+    await ctx.api.markFiltered(id, filter.violations);
+    if (job.status === 'DISCOVERED') await ctx.api.transition(id, 'ARCHIVED', `Hidden by your filters: ${filter.violations.join('; ')}`);
+    hidden++;
   }
-  return { outcome: decision, score: score.total };
+  return { hidden };
 }
 
 /** Website Planner. Also used at build time with the user's edited requirements. */
@@ -191,14 +166,14 @@ export async function planDemo(ctx: AgentContext, job: JobRow, analysis: JobAnal
       user: `${parts.join('\n\n')}\n\nPlan the demo website.`,
     });
     run.addUsage(usage);
-    const plan = normalisePlan(data as DemoPlan);
+    const plan = normalisePlan(data as DemoPlan, `${job.title}\n${job.description}`);
     run.summary = `${plan.brand_name}: ${plan.pages.map((p) => p.path).join(', ')}`;
     return plan;
   });
 }
 
 /** Make plans safe and consistent regardless of model quirks. */
-export function normalisePlan(plan: DemoPlan): DemoPlan {
+export function normalisePlan(plan: DemoPlan, jobText?: string): DemoPlan {
   const seen = new Set<string>();
   let pages = plan.pages.filter((p) => {
     if (seen.has(p.path)) return false;
@@ -211,10 +186,15 @@ export function normalisePlan(plan: DemoPlan): DemoPlan {
   }
   pages = pages.slice(0, 5).map((p) => ({ ...p, sections: p.sections.slice(0, 8).length ? p.sections.slice(0, 8) : [{ id: 'hero', kind: 'hero' as const, heading: p.title, description: p.purpose }] }));
   pages.sort((a, b) => (a.path === '/' ? -1 : b.path === '/' ? 1 : 0));
+  // Never use the client's real business name or other names from the post in a public demo.
+  let brand = plan.brand_name.slice(0, 60) || 'Demo';
+  if (jobText && (brandLeaks(brand, jobText) || properNames(jobText).some((n) => brand.toLowerCase().includes(n.toLowerCase())))) {
+    brand = inventBrand(plan.site_type, jobText.slice(0, 200));
+  }
   return {
     ...plan,
-    brand_name: plan.brand_name.slice(0, 60) || 'Demo',
-    project_name: plan.project_name.slice(0, 80) || plan.brand_name,
+    brand_name: brand,
+    project_name: `${brand} demo`,
     pages,
     interactions: plan.interactions.slice(0, 2),
     image_queries: plan.image_queries.slice(0, 6),

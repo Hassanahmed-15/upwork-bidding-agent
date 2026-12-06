@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { AgentConfig } from '../core/config';
 import { redact } from '../core/log';
 
@@ -16,6 +16,12 @@ export const PAGES_FREE_MAX_FILES = 20_000;
 export const PAGES_FREE_MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export class DeployLimitError extends Error {}
+
+/** wrangler's package "exports" hide bin/, so resolve via its (exported) package.json. */
+function wranglerBinPath(): string {
+  const require = createRequire(import.meta.url);
+  return join(dirname(require.resolve('wrangler/package.json')), 'bin', 'wrangler.js');
+}
 
 async function cf<T>(cfg: AgentConfig, path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; result: T | null; errors: { code: number; message: string }[] }> {
   const res = await fetch(`${API}${path}`, {
@@ -35,8 +41,7 @@ async function cf<T>(cfg: AgentConfig, path: string, init: RequestInit = {}): Pr
 export type CloudflareMode = 'token' | 'wrangler' | null;
 
 function runWrangler(args: string[], cfg: AgentConfig, timeoutMs = 120_000): Promise<{ code: number; out: string }> {
-  const require = createRequire(import.meta.url);
-  const bin = require.resolve('wrangler/bin/wrangler.js');
+  const bin = wranglerBinPath();
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [bin, ...args], {
       env: {
@@ -150,8 +155,7 @@ export function classifyWranglerError(output: string): DeployOutcome['errorKind'
 export function deployWithWrangler(cfg: AgentConfig, ws: string, project: string, commit: { sha: string | null; message: string }): Promise<DeployOutcome> {
   // Generated sites must not ship Pages Functions: remove any functions/ dir defensively.
   rmSync(join(ws, 'functions'), { recursive: true, force: true });
-  const require = createRequire(import.meta.url);
-  const wranglerBin = require.resolve('wrangler/bin/wrangler.js');
+  const wranglerBin = wranglerBinPath();
   const args = [wranglerBin, 'pages', 'deploy', join(ws, 'out'), '--project-name', project, '--branch', 'main', '--commit-dirty=true', '--commit-message', commit.message.slice(0, 200)];
   if (commit.sha) args.push('--commit-hash', commit.sha);
   return new Promise((resolve) => {

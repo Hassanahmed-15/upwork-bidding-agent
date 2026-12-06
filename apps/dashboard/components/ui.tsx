@@ -239,48 +239,6 @@ export function Notice({ tone = 'info', title, children, icon, className }: { to
   );
 }
 
-/* ------------------------------------------------------------------- Score */
-
-export function scoreTone(score: number | null | undefined): Tone {
-  if (score == null) return 'neutral';
-  if (score >= 70) return 'success';
-  if (score >= 50) return 'warning';
-  return 'danger';
-}
-
-const toneColor: Record<Tone, string> = {
-  neutral: 'var(--subtle)',
-  brand: 'var(--brand)',
-  success: 'var(--success)',
-  warning: 'var(--warning)',
-  danger: 'var(--danger)',
-  info: 'var(--info)',
-};
-
-export function ScoreRing({ score, size = 44 }: { score: number | null | undefined; size?: number }) {
-  const r = (size - 6) / 2;
-  const c = 2 * Math.PI * r;
-  const pct = score == null ? 0 : Math.max(0, Math.min(100, score)) / 100;
-  const color = toneColor[scoreTone(score)];
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }} title={score == null ? 'Not scored yet' : `Match score ${score}/100`}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={4} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums text-fg">{score == null ? '–' : score}</span>
-    </div>
-  );
-}
-
-export function ScoreBar({ score, className }: { score: number; className?: string }) {
-  return (
-    <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-surface-3', className)}>
-      <div className="h-full rounded-full transition-all" style={{ width: `${Math.max(0, Math.min(100, score))}%`, background: toneColor[scoreTone(score)] }} />
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------- Tabs */
 
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; className?: string }) {

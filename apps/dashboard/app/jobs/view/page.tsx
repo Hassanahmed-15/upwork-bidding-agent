@@ -4,9 +4,9 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, Ban, CircleHelp, FileText, History, MonitorPlay, Sparkles } from 'lucide-react';
 import { formatBudget, JOB_STATUS_LABELS, type JobStatus } from '@uba/shared';
-import { Card, CardBody, CardHeader, Dialog, EmptyState, ErrorBox, List, Notice, ScoreRing, SectionTitle, Skeleton } from '@/components/ui';
+import { Card, CardBody, CardHeader, Dialog, EmptyState, ErrorBox, List, Notice, SectionTitle, Skeleton } from '@/components/ui';
 import { JobStatusBadge, DemoStatusBadge, QaBadge } from '@/components/status';
-import { AnalysisSummary, ClientCard, DemoPlanView, EstimateChips, JobFacts, planToRequirements, ScoreBreakdown } from '@/components/analysis-view';
+import { AnalysisSummary, ClientCard, DemoPlanView, EstimateChips, JobFacts, planToRequirements } from '@/components/analysis-view';
 import { ApprovalPanel, JobActions } from '@/components/job-actions';
 import { formatDate, timeAgo } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -73,7 +73,6 @@ function JobDetailInner() {
 
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
-          <ScoreRing score={job.match_score} size={56} />
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight text-fg">{job.title}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -86,7 +85,7 @@ function JobDetailInner() {
             </div>
           </div>
         </div>
-        <JobActions jobId={job.id} status={job.status} url={job.url} onChanged={() => void q.reload()} onApprove={() => setApproveOpen(true)} />
+        <JobActions jobId={job.id} status={job.status} url={job.url} hasAnalysis={!!d.analysis} onChanged={() => void q.reload()} onApprove={() => setApproveOpen(true)} />
       </div>
 
       {job.status === 'FAILED' && (
@@ -152,7 +151,11 @@ function JobDetailInner() {
               ) : (
                 <EmptyState
                   title={job.status === 'ANALYSING' ? 'Analysis in progress' : 'Not analysed yet'}
-                  description={job.status === 'ANALYSING' ? 'The Job Analyst agent is working on it.' : 'The local agent analyses new jobs automatically. Jobs excluded by your filters are not analysed.'}
+                  description={
+                    job.status === 'ANALYSING'
+                      ? 'The Job Analyst agent is working on it.'
+                      : 'Analysis runs only on jobs you choose (Upwork API terms). Click "Analyse this job" above to get a factual breakdown of this job.'
+                  }
                 />
               )}
             </CardBody>
@@ -169,16 +172,15 @@ function JobDetailInner() {
         </div>
 
         <div className="space-y-6">
-          {d.analysis && (
+          {d.analysis && (!!d.analysis.notes?.length || !!d.analysis.filter_unknowns?.length) && (
             <Card>
-              <CardHeader title={`Match score: ${d.analysis.score}/100`} description="Weighted across six dimensions" />
+              <CardHeader title="Analysis notes" />
               <CardBody>
-                <ScoreBreakdown breakdown={d.analysis.score_breakdown} />
                 {(!!d.analysis.notes?.length || !!d.analysis.filter_unknowns?.length) && (
-                  <div className="mt-5 space-y-3 border-t border-border pt-4">
+                  <div className="space-y-3">
                     {!!d.analysis.notes?.length && (
                       <div>
-                        <SectionTitle>Scoring notes</SectionTitle>
+                        <SectionTitle>Notes</SectionTitle>
                         <List items={d.analysis.notes} />
                       </div>
                     )}
@@ -228,7 +230,7 @@ function JobDetailInner() {
             </Card>
           )}
 
-          <ClientCard job={job} analysis={d.analysis} />
+          <ClientCard job={job} />
 
           <Card>
             <CardHeader title="Job details" />

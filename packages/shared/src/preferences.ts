@@ -3,35 +3,6 @@ import { LLM_ROLES, NOTIFICATION_EVENTS } from './statuses';
 
 export const DEFAULT_TIMEZONE = 'Asia/Karachi';
 
-export const SCORE_DIMENSIONS = [
-  'skills_match',
-  'budget_suitability',
-  'demo_feasibility',
-  'client_quality',
-  'requirements_clarity',
-  'competition',
-] as const;
-export type ScoreDimension = (typeof SCORE_DIMENSIONS)[number];
-
-export const ScoringWeightsSchema = z.object({
-  skills_match: z.number().min(0).max(100),
-  budget_suitability: z.number().min(0).max(100),
-  demo_feasibility: z.number().min(0).max(100),
-  client_quality: z.number().min(0).max(100),
-  requirements_clarity: z.number().min(0).max(100),
-  competition: z.number().min(0).max(100),
-});
-export type ScoringWeights = z.infer<typeof ScoringWeightsSchema>;
-
-export const DEFAULT_SCORING_WEIGHTS: ScoringWeights = {
-  skills_match: 25,
-  budget_suitability: 20,
-  demo_feasibility: 20,
-  client_quality: 15,
-  requirements_clarity: 10,
-  competition: 10,
-};
-
 const modelName = z
   .string()
   .trim()
@@ -96,9 +67,6 @@ export const PreferencesSchema = z
     max_job_age_hours: z.number().int().min(1).max(24 * 60).nullable().default(72),
     website_types: stringList(),
     unwanted_project_types: stringList(),
-    scoring_weights: ScoringWeightsSchema.default(DEFAULT_SCORING_WEIGHTS),
-    approval_threshold: z.number().int().min(0).max(100).default(70),
-    shortlist_threshold: z.number().int().min(0).max(100).default(50),
     timezone: z.string().min(1).default(DEFAULT_TIMEZONE),
     ai_models: AiModelConfigSchema.default(DEFAULT_AI_MODELS),
     usage_limits: UsageLimitsSchema.default(DEFAULT_USAGE_LIMITS),
@@ -112,10 +80,7 @@ export const PreferencesSchema = z
     message: 'Minimum budget must be less than or equal to maximum budget',
     path: ['min_budget'],
   })
-  .refine((p) => p.shortlist_threshold <= p.approval_threshold, {
-    message: 'Shortlist threshold must not exceed the approval threshold',
-    path: ['shortlist_threshold'],
-  });
+  ;
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
 export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({
@@ -124,17 +89,6 @@ export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({
   website_types: ['Business websites', 'Landing pages', 'Portfolio sites', 'Restaurant sites', 'SaaS marketing sites', 'Web apps'],
   unwanted_project_types: ['Data entry', 'Mobile app only', 'Blockchain smart contracts'],
 });
-
-/** Normalise weights so they sum to 100 (all-zero falls back to defaults). */
-export function normaliseWeights(weights: ScoringWeights): ScoringWeights {
-  const total = Object.values(weights).reduce((a, b) => a + b, 0);
-  if (total <= 0) return { ...DEFAULT_SCORING_WEIGHTS };
-  const out = {} as ScoringWeights;
-  for (const key of Object.keys(weights) as (keyof ScoringWeights)[]) {
-    out[key] = (weights[key] / total) * 100;
-  }
-  return out;
-}
 
 export function modelForRole(config: AiModelConfig, role: (typeof LLM_ROLES)[number]): string {
   const override = config.role_models[role];

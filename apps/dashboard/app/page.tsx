@@ -15,7 +15,7 @@ import {
   Send,
 } from 'lucide-react';
 import { formatBudget, type JobStatus } from '@uba/shared';
-import { Button, Card, CardBody, CardHeader, EmptyState, ErrorBox, PageHeader, ScoreRing, Skeleton } from '@/components/ui';
+import { Button, Card, CardBody, CardHeader, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { JobStatusBadge } from '@/components/status';
 import { ActivityFeed } from '@/components/activity-feed';
@@ -60,7 +60,7 @@ export default function OverviewPage() {
   const awaiting = useQuery<JobRow[]>(
     async () =>
       unwrap(
-        await supabase().from('jobs').select('*').eq('status', 'AWAITING_DEMO_APPROVAL').order('match_score', { ascending: false, nullsFirst: false }).limit(5),
+        await supabase().from('jobs').select('*').eq('status', 'AWAITING_DEMO_APPROVAL').order('status_changed_at', { ascending: false }).limit(5),
       ) as JobRow[],
     [],
     { realtime: ['jobs'] },
@@ -140,13 +140,12 @@ export default function OverviewPage() {
                 <Skeleton className="h-12" />
               </CardBody>
             ) : !awaiting.data?.length ? (
-              <EmptyState icon={<CheckSquare className="size-5" />} title="Nothing to approve" description="Jobs that score above your approval threshold will appear here after analysis." />
+              <EmptyState icon={<CheckSquare className="size-5" />} title="Nothing to approve" description="Pick a job on the Jobs page and click Analyse this job. It appears here for your decision." />
             ) : (
               <ul className="divide-y divide-border">
                 {awaiting.data.map((j) => (
                   <li key={j.id}>
                     <a href={`/jobs/view/?id=${j.id}`} className="flex items-center gap-4 px-5 py-3 transition hover:bg-surface-2">
-                      <ScoreRing score={j.match_score} size={40} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium text-fg">{j.title}</div>
                         <div className="mt-0.5 text-xs text-muted">

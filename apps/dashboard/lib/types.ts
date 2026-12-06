@@ -53,19 +53,12 @@ export interface JobRow {
   status_reason: string | null;
   purged_at?: string | null;
   failure_reason: string | null;
-  match_score: number | null;
+  /** Legacy column; never displayed (no job scoring, Upwork API & MCP Terms §5.9). */
+  match_score?: number | null;
   saved_for_later: boolean;
   filter_violations: string[];
   created_at: string;
   updated_at: string;
-}
-
-export interface ScoreBreakdownEntry {
-  score: number;
-  weight: number;
-  weighted: number;
-  source: string;
-  reason: string;
 }
 
 export interface JobAnalysisRow {
@@ -73,9 +66,11 @@ export interface JobAnalysisRow {
   job_id: string;
   user_id: string;
   model: string;
-  score: number;
-  score_breakdown: Record<string, ScoreBreakdownEntry>;
+  /** Legacy: null for analyses created after scoring was removed. */
+  score: number | null;
+  score_breakdown: Record<string, unknown>;
   analysis: JobAnalysisOutput;
+  /** Legacy: no longer produced or displayed. */
   client_analysis: ClientAnalysisOutput | null;
   demo_plan: DemoPlan | null;
   filter_unknowns: string[];

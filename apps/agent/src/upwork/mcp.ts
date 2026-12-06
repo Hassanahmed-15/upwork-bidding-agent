@@ -24,6 +24,18 @@ import { SecureJsonStore } from '../core/secrets';
 
 const log = logger('upwork-mcp');
 
+/**
+ * Read-only allowlist. The Upwork MCP server also exposes WRITE tools (submit proposals with
+ * Connects, send messages, offers, contracts, profile edits). This agent may only read job
+ * postings and look up the account id; everything else is refused before any request is sent.
+ */
+export const READ_ONLY_TOOLS = new Set(['upwork__find_jobs', 'upwork__list_accounts', 'upwork__search_help_center', 'upwork__get_tool_help']);
+const WRITE_HINT = /submit|manage|send|post_|create|update|delete|respond|withdraw|save_job|set_tool|upload|accept|decline|invite|hire|offer|milestone|contract|feedback|message/i;
+
+export function isReadOnlyTool(name: string): boolean {
+  return READ_ONLY_TOOLS.has(name) && !WRITE_HINT.test(name.replace(/^upwork__/, ''));
+}
+
 export class UpworkLoginRequiredError extends Error {
   constructor() {
     super('Upwork MCP is not connected. Run `npm run agent -- upwork:login` on your Mac to sign in with Upwork.');
@@ -225,6 +237,9 @@ export class UpworkSession {
 
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     if (!this.client) throw new Error('Upwork MCP session not connected');
+    if (!isReadOnlyTool(name)) {
+      throw new Error(`Blocked: "${name}" is not on the read-only allowlist. This agent never submits proposals, spends Connects, sends messages or changes anything on Upwork.`);
+    }
     if (!this.tools.some((t) => t.name === name)) throw new Error(`Tool ${name} is not available to this account`);
     const res = await this.client.callTool({ name, arguments: args }, undefined, { timeout: 60_000 });
     if (res.isError) {

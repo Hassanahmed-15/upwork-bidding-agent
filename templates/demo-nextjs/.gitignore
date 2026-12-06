@@ -6,3 +6,4 @@ out/
 .DS_Store
 .npmrc
 .sandbox-home/
+.demo-state.json

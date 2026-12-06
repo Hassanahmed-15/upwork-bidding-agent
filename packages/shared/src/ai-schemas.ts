@@ -6,38 +6,44 @@ import { z } from 'zod';
  * They are converted to JSON Schema and passed to Ollama's `format` parameter.
  */
 
-const clampScore = z.coerce.number().transform((n) => Math.max(0, Math.min(100, Math.round(Number.isFinite(n) ? n : 50))));
 /** Bounded text/list helpers: the bounds become maxLength/maxItems in the JSON Schema,
  * which Ollama's grammar enforces, so small models can't loop inside a field. */
 const text = (max: number) => z.string().max(max);
 const strList = z.array(z.string().max(200)).max(8).default([]);
 
-export const DimensionAssessmentSchema = z.object({
-  score: clampScore,
-  reason: text(300).default(''),
-});
-
-export const JobAnalysisOutputSchema = z.object({
-  client_wants: text(600).describe('Plain-English summary of what the client actually wants'),
+/**
+ * Job brief for ONE job the user picked. Upwork API & MCP Terms §5.9 prohibit an Agent
+ * from "independently selecting, ranking, scoring, or recommending among ... postings"
+ * using criteria it determines, so this is a factual breakdown: no score, no fit verdict,
+ * no recommendation. The user decides.
+ */
+export const JobBriefSchema = z.object({
+  client_wants: text(600).describe('Plain-English summary of what the client is asking for'),
   required_pages: strList.describe('Pages or screens the deliverable needs'),
   features: strList.describe('Functional features and interactions'),
   technical_requirements: strList.describe('Explicit tech, platforms, integrations'),
   difficulty: z.enum(['low', 'medium', 'high', 'very_high']).catch('medium'),
   estimated_hours: z.coerce.number().nullable().catch(null),
   estimated_time: text(80).default(''),
-  demo_recommended: z.coerce.boolean().default(false),
-  demo_reason: text(300).default(''),
   risks: strList,
   missing_information: strList,
   suggested_bid_amount: z.coerce.number().nullable().catch(null),
   suggested_bid_type: z.enum(['fixed', 'hourly']).catch('fixed'),
   suggested_bid_rationale: text(300).default(''),
   suggested_timeline: text(80).default(''),
-  fit_summary: text(500).default('').describe('Why the freelancer is or is not a good fit'),
-  skills_match: DimensionAssessmentSchema,
-  demo_feasibility: DimensionAssessmentSchema,
-  requirements_clarity: DimensionAssessmentSchema,
-  budget_suitability: DimensionAssessmentSchema,
+  demo_notes: text(300).default('').describe('What a front-end demo of this job could show (description only, no recommendation)'),
+});
+
+/** Stored analysis. Legacy score/verdict fields are optional so analyses saved before the change still render. */
+const legacyDimension = z.object({ score: z.number(), reason: z.string().default('') });
+export const JobAnalysisOutputSchema = JobBriefSchema.extend({
+  demo_recommended: z.boolean().optional(),
+  demo_reason: z.string().optional(),
+  fit_summary: z.string().optional(),
+  skills_match: legacyDimension.optional(),
+  demo_feasibility: legacyDimension.optional(),
+  requirements_clarity: legacyDimension.optional(),
+  budget_suitability: legacyDimension.optional(),
 });
 export type JobAnalysisOutput = z.infer<typeof JobAnalysisOutputSchema>;
 

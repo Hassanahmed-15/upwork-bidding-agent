@@ -65,6 +65,17 @@ describe('Upwork MCP job normalisation', () => {
   });
 });
 
+describe('Upwork MCP read-only allowlist', () => {
+  it('allows only read tools and blocks every write tool', async () => {
+    const { isReadOnlyTool } = await import('../src/upwork/mcp');
+    expect(isReadOnlyTool('upwork__find_jobs')).toBe(true);
+    expect(isReadOnlyTool('upwork__list_accounts')).toBe(true);
+    for (const w of ['upwork__manage_proposals', 'upwork__send_message', 'upwork__manage_offers', 'upwork__respond_to_offer', 'upwork__save_job', 'upwork__set_tool_permission', 'upwork__update_profile', 'upwork__post_job']) {
+      expect(isReadOnlyTool(w)).toBe(false);
+    }
+  });
+});
+
 describe('discovery tool selection', () => {
   const tool = (name: string, description: string, props: Record<string, unknown>, required: string[] = []) => ({ name, description, inputSchema: { type: 'object', properties: props, required } });
 
@@ -201,6 +212,32 @@ describe('proposal honesty', () => {
     });
     expect(r.text.trim().endsWith('What booking tool do you use?')).toBe(true);
     expect(r.text).toContain('https://tomtom-eats.vercel.app/');
+  });
+});
+
+describe('demo privacy (API & MCP Terms §8.2(c), §8.6)', () => {
+  const post = "We are Riverside Family Dental, a 3-dentist clinic run by Dr Sarah Khan. Our current site is outdated and not mobile friendly at all.";
+  it('detects the client business name and invents a fictional brand', async () => {
+    const { brandLeaks, inventBrand, properNames } = await import('../src/demo/privacy');
+    expect(brandLeaks('Riverside Family Dental', post)).toBe(true);
+    expect(brandLeaks('Northbridge Dental', post)).toBe(false);
+    expect(properNames(post)).toEqual(expect.arrayContaining(['Riverside Family Dental', 'Dr Sarah Khan']));
+    const brand = inventBrand('dental clinic website', post);
+    expect(brandLeaks(brand, post)).toBe(false);
+    expect(brand).toMatch(/Dental$/);
+  });
+  it('normalisePlan replaces a leaked brand', () => {
+    const plan = normalisePlan(DemoPlanSchema.parse({ brand_name: 'Riverside Family Dental', site_type: 'dental clinic website', pages: [{ path: '/', title: 'Home' }] }), post);
+    expect(plan.brand_name).not.toMatch(/Riverside/);
+  });
+  it('scrubs client names and verbatim post sentences from demo copy', async () => {
+    const { postFragments, properNames, scrubDeep } = await import('../src/demo/privacy');
+    const ctx = { names: properNames(post), fragments: postFragments(post), brand: 'Northbridge Dental' };
+    const out = scrubDeep({ heading: 'Welcome to Riverside Family Dental', body: 'Our current site is outdated and not mobile friendly at all.', href: '/riverside', items: [{ title: 'Meet Dr Sarah Khan' }] }, ctx);
+    expect(out.heading).toBe('Welcome to Northbridge Dental');
+    expect(out.body).toBe('');
+    expect(out.href).toBe('/riverside');
+    expect(out.items[0]!.title).toBe('Meet Northbridge Dental');
   });
 });
 

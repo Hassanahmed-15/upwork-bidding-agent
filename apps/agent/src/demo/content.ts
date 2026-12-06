@@ -12,6 +12,7 @@ import { TEMPLATES_DIR } from '../core/config';
 import { logger } from '../core/log';
 import { PROMPTS, wrapUntrusted } from '../llm/prompts';
 import { hashString } from './theme';
+import { postFragments, properNames, scrubDeep } from './privacy';
 
 const log = logger('content');
 
@@ -198,7 +199,8 @@ ${outline}
 Return JSON: {"description": "...", "sections": [ ...one object per section in the same order... ]}`;
 
   const icSet = new Set(icons);
-  const render = (sections: SectionContent[], description: string): RenderedPage => ({
+  const privacy = { names: properNames(opts.jobPost), fragments: postFragments(opts.jobPost), brand: plan.brand_name };
+  const render = (sections: SectionContent[], description: string): RenderedPage => scrubDeep({
     path: page.path,
     title: page.title,
     description,
@@ -214,7 +216,7 @@ Return JSON: {"description": "...", "sections": [ ...one object per section in t
         customComponent: planned.kind === 'custom' ? opts.customFor.get(`${page.path}#${planned.id}`) : undefined,
       });
     }),
-  });
+  }, privacy);
 
   try {
     const { data, usage } = await ctx.llm.json(PageContentSchema, { ...llmOpts(ctx, 'website_planner'), system: PROMPTS.content_writer, user, temperature: 0.6, requireAll: false, maxTokens: 5000 });

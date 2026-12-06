@@ -2,9 +2,9 @@
 
 import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BriefcaseBusiness, ExternalLink, LayoutGrid, Plus, Rows3, Search, Star } from 'lucide-react';
+import { BriefcaseBusiness, ExternalLink, Info, LayoutGrid, Plus, Rows3, Search, Star } from 'lucide-react';
 import { formatBudget, JOB_STATUSES, JOB_STATUS_LABELS, type JobStatus } from '@uba/shared';
-import { Button, Card, EmptyState, ErrorBox, Input, PageHeader, ScoreRing, Select, Skeleton, Table, Td, Th } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorBox, Input, Notice, PageHeader, Select, Skeleton, Table, Td, Th } from '@/components/ui';
 import { JobStatusBadge } from '@/components/status';
 import { ImportJobDialog } from '@/components/import-job-dialog';
 import { cn, formatDate, timeAgo } from '@/lib/format';
@@ -13,7 +13,7 @@ import { unwrap, useQuery } from '@/lib/hooks';
 import type { JobRow } from '@/lib/types';
 
 const LIST_COLUMNS =
-  'id, title, url, skills, job_type, fixed_budget, hourly_min, hourly_max, currency, client, posted_at, discovered_at, match_score, status, status_changed_at, source, saved_for_later, proposals_text';
+  'id, title, url, skills, job_type, fixed_budget, hourly_min, hourly_max, currency, client, posted_at, discovered_at, status, status_changed_at, source, saved_for_later, proposals_text';
 
 type JobListRow = Pick<
   JobRow,
@@ -29,7 +29,6 @@ type JobListRow = Pick<
   | 'client'
   | 'posted_at'
   | 'discovered_at'
-  | 'match_score'
   | 'status'
   | 'status_changed_at'
   | 'source'
@@ -41,10 +40,8 @@ function JobsInner() {
   const params = useSearchParams();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<string>(params.get('status') ?? 'active');
-  const [minScore, setMinScore] = useState('');
-  const [maxScore, setMaxScore] = useState('');
   const [source, setSource] = useState('');
-  const [sort, setSort] = useState<'discovered' | 'score' | 'posted'>('discovered');
+  const [sort, setSort] = useState<'discovered' | 'posted'>('discovered');
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [importOpen, setImportOpen] = useState(false);
 
@@ -57,25 +54,20 @@ function JobsInner() {
   const filtered = useMemo(() => {
     const rows = jobs.data ?? [];
     const text = q.trim().toLowerCase();
-    const lo = minScore === '' ? null : Number(minScore);
-    const hi = maxScore === '' ? null : Number(maxScore);
     const out = rows.filter((j) => {
       if (status === 'active' && (j.status === 'ARCHIVED' || j.status === 'REJECTED')) return false;
       if (status === 'saved' && !j.saved_for_later) return false;
       if (status !== 'all' && status !== 'active' && status !== 'saved' && j.status !== status) return false;
       if (source && j.source !== source) return false;
-      if (lo != null && (j.match_score == null || j.match_score < lo)) return false;
-      if (hi != null && (j.match_score == null || j.match_score > hi)) return false;
       if (text) {
         const hay = `${j.title} ${j.skills.join(' ')} ${j.client?.country ?? ''}`.toLowerCase();
         if (!hay.includes(text)) return false;
       }
       return true;
     });
-    if (sort === 'score') out.sort((a, b) => (b.match_score ?? -1) - (a.match_score ?? -1));
     if (sort === 'posted') out.sort((a, b) => new Date(b.posted_at ?? 0).getTime() - new Date(a.posted_at ?? 0).getTime());
     return out;
-  }, [jobs.data, q, status, minScore, maxScore, source, sort]);
+  }, [jobs.data, q, status, source, sort]);
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -87,13 +79,17 @@ function JobsInner() {
     <>
       <PageHeader
         title="Jobs"
-        description="Every job discovered through the Upwork MCP or imported manually, with its match score and pipeline status."
+        description="Every job found by a search you ran or imported manually, with its pipeline status."
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setImportOpen(true)}>
             Import job
           </Button>
         }
       />
+
+      <Notice tone="info" icon={<Info className="size-4" />} className="mb-4">
+        Jobs are shown as Upwork returns them, filtered only by your preferences. Pick a job and click Analyse — the agent never ranks or scores jobs.
+      </Notice>
 
       <Card className="mb-4 p-3">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -117,14 +113,8 @@ function JobsInner() {
               <option value="upwork_mcp">Upwork MCP</option>
               <option value="manual">Manual import</option>
             </Select>
-            <div className="flex items-center gap-1">
-              <Input inputMode="numeric" value={minScore} onChange={(e) => setMinScore(e.target.value)} placeholder="Min" className="w-16" aria-label="Minimum score" />
-              <span className="text-subtle">–</span>
-              <Input inputMode="numeric" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} placeholder="Max" className="w-16" aria-label="Maximum score" />
-            </div>
             <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="sm:w-40">
               <option value="discovered">Newest found</option>
-              <option value="score">Highest score</option>
               <option value="posted">Newest posted</option>
             </Select>
             <div className="hidden overflow-hidden rounded-lg border border-border sm:flex">
@@ -159,7 +149,7 @@ function JobsInner() {
             description={
               jobs.data?.length
                 ? 'Try clearing the search or switching the status filter to "All statuses".'
-                : 'The agent searches at your scheduled times. You can also run a search from the Overview page or import a job manually.'
+                : 'Run a search from the Overview page (you get reminders at your scheduled times) or import a job manually.'
             }
             action={
               !jobs.data?.length && (
@@ -191,7 +181,6 @@ function JobsInner() {
                   <Th>Budget</Th>
                   <Th>Client</Th>
                   <Th>Posted</Th>
-                  <Th className="text-center">Score</Th>
                   <Th>Status</Th>
                   <Th />
                 </tr>
@@ -225,11 +214,6 @@ function JobsInner() {
                     <Td className="whitespace-nowrap text-muted" >
                       <span title={j.posted_at ? formatDate(j.posted_at, true) : 'Posting date not available'}>{j.posted_at ? timeAgo(j.posted_at) : '—'}</span>
                     </Td>
-                    <Td className="text-center">
-                      <div className="flex justify-center">
-                        <ScoreRing score={j.match_score} size={36} />
-                      </div>
-                    </Td>
                     <Td>
                       <JobStatusBadge status={j.status as JobStatus} />
                     </Td>
@@ -262,7 +246,6 @@ function JobCard({ job: j }: { job: JobListRow }) {
           <div className="line-clamp-2 text-sm font-medium text-fg">{j.title}</div>
           <div className="mt-1 text-xs text-muted">{formatBudget(j)}</div>
         </div>
-        <ScoreRing score={j.match_score} size={40} />
       </div>
       <div className="mt-3 flex flex-wrap gap-1">
         {j.skills.slice(0, 4).map((s) => (

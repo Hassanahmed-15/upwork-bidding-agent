@@ -89,7 +89,7 @@ export async function buildDemoTask(ctx: AgentContext, jobId: string, opts: { ta
   try {
     await state.toBuilding('Demo build started');
     await activity(ctx, 'info', 'demo_started', `Building demo for "${job.title}"`, jobId);
-    await ctx.notifier.notify({ event: 'demo_started', jobId, title: 'Demo build started', body: job.title, links: [{ label: 'Follow progress', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }] });
+    await ctx.notifier.notify({ event: 'demo_started', jobId, title: 'Demo build started', body: 'Your approved demo is being built.', links: [{ label: 'Follow progress', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }] });
     return await runPipeline(ctx, bundle, state, opts, blogHolder);
   } catch (err) {
     const msg = errorMessage(err);
@@ -102,7 +102,7 @@ export async function buildDemoTask(ctx: AgentContext, jobId: string, opts: { ta
         event,
         jobId,
         title: event === 'qa_failed' ? 'Demo QA failed' : 'Demo pipeline failed',
-        body: `${job.title}\n\n${msg.slice(0, 600)}`,
+        body: msg.slice(0, 600),
         links: [{ label: 'Details', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }],
       });
     }
@@ -121,10 +121,11 @@ async function runPipeline(ctx: AgentContext, bundle: JobBundle, state: JobState
   const approvedPlan = bundle.approval?.demo_plan as DemoPlan | null;
   const analysisPlan = bundle.analysis?.demo_plan as DemoPlan | null;
   const existingPlan = (bundle.demo?.plan as DemoPlan | null) ?? null;
-  if (existingPlan) plan = existingPlan;
+  const jobText = `${job.title}\n${job.description}`;
+  if (existingPlan) plan = normalisePlan(existingPlan, jobText);
   else if (requirements?.trim()) plan = await planDemo(ctx, job, bundle.analysis?.analysis ?? null, requirements, opts.taskId);
-  else if (approvedPlan?.pages?.length) plan = normalisePlan(approvedPlan);
-  else if (analysisPlan?.pages?.length) plan = normalisePlan(analysisPlan);
+  else if (approvedPlan?.pages?.length) plan = normalisePlan(approvedPlan, jobText);
+  else if (analysisPlan?.pages?.length) plan = normalisePlan(analysisPlan, jobText);
   else plan = await planDemo(ctx, job, bundle.analysis?.analysis ?? null, null, opts.taskId);
 
   const slug = bundle.demo?.slug ?? demoSlug(plan.brand_name, jobId);
@@ -200,7 +201,7 @@ async function runPipeline(ctx: AgentContext, bundle: JobBundle, state: JobState
     const liveUrl = await deploy(ctx, demoId, ws, project, plan.brand_name, commitSha, blog, opts.taskId, jobId);
     await ctx.api.upsertDemo({ job_id: jobId, live_url: liveUrl });
     await activity(ctx, 'success', 'demo_deployed', `Demo live and verified at ${liveUrl}`, jobId);
-    await ctx.notifier.notify({ event: 'demo_deployed', jobId, title: 'Demo deployed', body: `${job.title}\n${liveUrl}`, links: [{ label: 'Open demo', url: liveUrl }, { label: 'Dashboard', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }] });
+    await ctx.notifier.notify({ event: 'demo_deployed', jobId, title: 'Demo deployed', body: liveUrl, links: [{ label: 'Open demo', url: liveUrl }, { label: 'Dashboard', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) }] });
 
     await state.to('TESTING', 'Running Playwright QA on the deployed site');
     await ctx.api.upsertDemo({ job_id: jobId, status: 'testing' });

@@ -262,6 +262,24 @@ describe('Upwork compliance', () => {
     await expect(asUser(USER_B, () => db.query(`select public.purge_expired_upwork_data($1, 30)`, [USER_A]))).rejects.toThrow(/permission denied/);
   });
 
+  it('clears client details after 24 hours but keeps the job (API & MCP Terms §8.5)', async () => {
+    const [{ id }] = (await asService(() =>
+      db.query<{ id: string }>(`select * from public.upsert_jobs($1::uuid, $2::jsonb)`, [
+        USER_B,
+        JSON.stringify([{ upwork_job_id: '~01day0000000000bb', canonical_url: 'https://www.upwork.com/jobs/~01day0000000000bb', title: 'Yesterday job', description: 'Still needed', client: { country: 'US', rating: 4.5, total_spent: 900 }, source: 'upwork_mcp', source_data: { raw: 1 } }]),
+      ]),
+    )).rows as [{ id: string }];
+    await db.query(`insert into public.job_analyses (job_id, user_id, model, score, analysis, client_analysis) values ($1, $2, 'm', null, '{"client_wants":"x"}', '{"summary":"y"}')`, [id, USER_B]);
+    await db.query(`update public.jobs set discovered_at = now() - interval '25 hours' where id = $1`, [id]);
+    await db.query(`update public.job_analyses set created_at = now() - interval '25 hours' where job_id = $1`, [id]);
+    const res = await asUser(USER_B, () => db.query<{ purge_my_expired_data: { client_details_cleared: number } }>(`select public.purge_my_expired_data()`));
+    expect(res.rows[0]!.purge_my_expired_data.client_details_cleared).toBeGreaterThanOrEqual(1);
+    const job = await one<{ title: string; description: string; client: object; source_data: unknown; purged_at: string | null }>(`select title, description, client, source_data, purged_at from public.jobs where id = $1`, [id]);
+    expect(job).toMatchObject({ title: 'Yesterday job', description: 'Still needed', client: {}, source_data: null, purged_at: null });
+    const a = await one<{ client_analysis: unknown; score: number | null }>(`select client_analysis, score from public.job_analyses where job_id = $1`, [id]);
+    expect(a).toEqual({ client_analysis: null, score: null });
+  });
+
   it('marks dashboard-started searches as user-directed', async () => {
     const t = await one<{ payload: { trigger: string } }>(`select payload from public.agent_tasks where user_id = $1 and type = 'search_jobs' limit 1`, [USER_A]);
     expect(t.payload.trigger).toBe('manual');

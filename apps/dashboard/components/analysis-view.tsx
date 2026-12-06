@@ -1,53 +1,16 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, CircleHelp, Clock, Gauge, Lightbulb, Palette, Target, XCircle } from 'lucide-react';
-import { DIFFICULTY_LABELS, SCORE_DIMENSIONS, type DemoPlan, type JobAnalysisOutput } from '@uba/shared';
-import { Badge, Card, CardBody, CardHeader, KeyValue, List, ScoreBar, SectionTitle } from './ui';
-import { cn, formatDate, formatMoney, titleCase } from '@/lib/format';
-import type { JobAnalysisRow, JobRow, ScoreBreakdownEntry } from '@/lib/types';
-
-const DIMENSION_LABELS: Record<string, string> = {
-  skills_match: 'Skills match',
-  budget_suitability: 'Budget suitability',
-  demo_feasibility: 'Demo feasibility',
-  client_quality: 'Client quality',
-  requirements_clarity: 'Requirements clarity',
-  competition: 'Competition',
-};
-
-const SOURCE_LABEL: Record<string, string> = { data: 'from job data', ai: 'AI assessment', blended: 'data + AI', neutral: 'no data (neutral)' };
-
-export function ScoreBreakdown({ breakdown }: { breakdown: Record<string, ScoreBreakdownEntry> }) {
-  const keys = SCORE_DIMENSIONS.filter((k) => breakdown[k]);
-  return (
-    <div className="space-y-4">
-      {keys.map((k) => {
-        const d = breakdown[k]!;
-        return (
-          <div key={k}>
-            <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
-              <span className="font-medium text-fg">{DIMENSION_LABELS[k] ?? titleCase(k)}</span>
-              <span className="text-xs text-muted tabular-nums">
-                {d.score}/100 × {d.weight}% = <span className="font-semibold text-fg">{d.weighted}</span>
-              </span>
-            </div>
-            <ScoreBar score={d.score} />
-            <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
-              <span className={cn(d.source === 'neutral' && 'italic')}>{SOURCE_LABEL[d.source] ?? d.source}</span>
-              {d.reason && <span className="text-subtle">· {d.reason}</span>}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+import { AlertTriangle, CircleHelp, Clock, Gauge, Lightbulb, MonitorPlay, Palette, ShieldCheck } from 'lucide-react';
+import { DIFFICULTY_LABELS, type DemoPlan, type JobAnalysisOutput } from '@uba/shared';
+import { Badge, Card, CardBody, CardHeader, KeyValue, List, SectionTitle } from './ui';
+import { formatDate, formatMoney, titleCase } from '@/lib/format';
+import type { JobRow } from '@/lib/types';
 
 export function AnalysisSummary({ a }: { a: JobAnalysisOutput }) {
   return (
     <div className="space-y-5">
       <div>
-        <SectionTitle>What the client actually wants</SectionTitle>
+        <SectionTitle>What the client is asking for</SectionTitle>
         <p className="text-sm leading-relaxed text-fg">{a.client_wants || <span className="text-subtle italic">Not summarised</span>}</p>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
@@ -75,13 +38,15 @@ export function AnalysisSummary({ a }: { a: JobAnalysisOutput }) {
         </div>
       </div>
 
-      <div className={cn('flex gap-3 rounded-lg border px-4 py-3 text-sm', a.demo_recommended ? 'border-transparent bg-success-soft' : 'border-border bg-surface-2')}>
-        {a.demo_recommended ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <CircleHelp className="mt-0.5 size-4 shrink-0 text-muted" />}
-        <div>
-          <div className="font-medium text-fg">{a.demo_recommended ? 'A demo would likely improve your chances' : 'A demo is optional for this job'}</div>
-          {a.demo_reason && <div className="mt-0.5 text-muted">{a.demo_reason}</div>}
+      {a.demo_notes && (
+        <div className="flex gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm">
+          <MonitorPlay className="mt-0.5 size-4 shrink-0 text-muted" />
+          <div>
+            <div className="font-medium text-fg">What a demo could show</div>
+            <div className="mt-0.5 text-muted">{a.demo_notes}</div>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -102,24 +67,15 @@ export function AnalysisSummary({ a }: { a: JobAnalysisOutput }) {
         </div>
       </div>
 
-      <div>
-        <SectionTitle>
-          <span className="inline-flex items-center gap-1.5">
-            <Target className="size-3.5" /> Fit
-          </span>
-        </SectionTitle>
-        <p className="text-sm leading-relaxed text-fg">{a.fit_summary || <span className="text-subtle italic">Not provided</span>}</p>
-      </div>
     </div>
   );
 }
 
-export function ClientCard({ job, analysis }: { job: JobRow; analysis: JobAnalysisRow | null }) {
+export function ClientCard({ job }: { job: JobRow }) {
   const c = job.client ?? {};
-  const ca = analysis?.client_analysis;
   return (
     <Card>
-      <CardHeader title="Client" description="Only data provided by the source is shown." />
+      <CardHeader title="Client" description="Only data provided by Upwork is shown." />
       <CardBody>
         <dl className="divide-y divide-border">
           <KeyValue label="Country" value={[c.city, c.country].filter(Boolean).join(', ') || null} />
@@ -135,24 +91,10 @@ export function ClientCard({ job, analysis }: { job: JobRow; analysis: JobAnalys
           <KeyValue label="Company size" value={c.company_size} />
           <KeyValue label="Industry" value={c.industry} />
         </dl>
-        {ca && (
-          <div className="mt-4 space-y-3 border-t border-border pt-4">
-            {ca.summary && <p className="text-sm text-fg">{ca.summary}</p>}
-            {!!ca.positive_signals?.length && (
-              <div>
-                <SectionTitle>Positive signals</SectionTitle>
-                <List items={ca.positive_signals} />
-              </div>
-            )}
-            {!!ca.red_flags?.length && (
-              <div>
-                <SectionTitle>Red flags</SectionTitle>
-                <List items={ca.red_flags} />
-              </div>
-            )}
-            {ca.communication_style && <p className="text-xs text-muted">Communication: {ca.communication_style}</p>}
-          </div>
-        )}
+        <p className="mt-3 flex gap-1.5 text-xs text-subtle">
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
+          Client details are removed 24 hours after discovery (Upwork API terms §8.5).
+        </p>
       </CardBody>
     </Card>
   );
@@ -294,9 +236,6 @@ export function EstimateChips({ a }: { a: JobAnalysisOutput }) {
           {a.suggested_bid_type === 'hourly' ? '/hr' : ''}
         </span>
       )}
-      <span className={cn('inline-flex items-center gap-1 rounded-md px-2 py-1', a.demo_recommended ? 'bg-success-soft text-success' : 'bg-surface-2 text-muted')}>
-        {a.demo_recommended ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />} Demo {a.demo_recommended ? 'recommended' : 'optional'}
-      </span>
     </div>
   );
 }

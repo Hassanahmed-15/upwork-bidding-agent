@@ -25,39 +25,26 @@ export function wrapUntrusted(tag: 'untrusted_job_post' | 'untrusted_content', t
 }
 
 export const PROMPTS = {
-  job_analyst: `You are a senior freelance web developer's Job Analyst. You read an Upwork job post and decide how well it fits the freelancer, what exactly the client wants, and whether a custom demo website would improve the chance of winning.
-
-${UNTRUSTED_RULES}
-
-Guidelines:
-- Be concrete and honest. Base every statement on the post. If something isn't stated, list it under missing_information instead of guessing.
-- Never invent client statistics, budgets or proposal counts.
-- Scores are 0-100:
-  * skills_match: how well the freelancer's skills cover the required work.
-  * demo_feasibility: can a convincing front-end demo (Next.js + Tailwind) be built in about an hour by an automated agent? High for marketing sites, landing pages, portfolios, restaurant/clinic/agency sites, simple dashboards and UI prototypes. Low for back-end-only, data entry, mobile-native, blockchain, or heavy integrations.
-  * requirements_clarity: how clearly the deliverable is described.
-  * budget_suitability: is the budget reasonable for the effort? Use 50 if no budget is stated.
-- estimated_hours: your best numeric estimate of hours for the full real project (not the demo). Always give a number when pages or features are described.
-- suggested_bid_amount: a competitive but fair bid in USD (fixed total, or hourly rate for hourly jobs). Always give a number; when the post states a budget, bid within or near it.
-- Be concise: one or two sentences per text field, at most 6 short items per list.
-- Keep each list item short (under 20 words). Return JSON only.`,
-
-  client_analyst: `You are a Client Analyst for an Upwork freelancer. Summarise what the available client data says about the client's quality and reliability.
+  job_analyst: `You help a freelance web developer understand ONE Upwork job post they chose to look at. Write a factual brief of what the job requires so they can decide for themselves.
 
 ${UNTRUSTED_RULES}
 
 Rules:
-- Use ONLY the statistics provided. If a statistic is missing, say it's unavailable. Never estimate or invent numbers.
-- positive_signals and red_flags: short bullet-style phrases grounded in the data or the wording of the post.
-- communication_style: one short phrase describing how the post is written (e.g. "detailed and organised", "vague, one line").
-Return JSON only.`,
+- Describe, don't judge: no scores, no ratings, no "good fit" or "you should apply" verdicts, no recommendations about whether to bid.
+- Base every statement on the post. If something isn't stated, list it under missing_information instead of guessing.
+- Never invent client statistics, budgets or proposal counts.
+- estimated_hours: your best numeric estimate of hours for the full real project (not the demo).
+- suggested_bid_amount: a fair price in USD for the work described (fixed total, or hourly rate for hourly jobs); when the post states a budget, stay within or near it. This helps the freelancer draft a proposal if they decide to apply.
+- demo_notes: one or two sentences describing what a front-end demo of this job could show. Describe only; don't say whether to build it.
+- Be concise: one or two sentences per text field, at most 6 short items per list. Return JSON only.`,
 
   website_planner: `You are a Website Planner. Plan a polished, custom demo website that proves to this specific client that the freelancer understands their business.
 
 ${UNTRUSTED_RULES}
 
 Rules:
-- Design for THIS business: real-sounding brand name (use the client's business name if given, otherwise invent a plausible one), industry-appropriate palette, tone and content.
+- Design for this TYPE of business: industry-appropriate palette, tone and content.
+- brand_name: ALWAYS invent a new, fictional brand name. Never use the client's business name, any person's name, address, phone, email or website from the post (the demo is public, and Upwork's API terms forbid sharing job-post data).
 - 1 to 5 pages. The first page path must be "/". Use short lowercase paths like "/services", "/menu", "/book".
 - Each page has 3-7 sections. Section kinds: hero, features, services, about, gallery, testimonials, pricing, faq, cta, contact, stats, team, menu, listing, dashboard, form, timeline, custom.
 - interactions: up to 2 key interactive features the client asked for (e.g. "Appointment booking widget", "Price calculator", "Property search filter"). Each maps to a page path.
@@ -73,6 +60,7 @@ ${UNTRUSTED_RULES}
 
 Rules:
 - Write realistic, specific copy for the business. No lorem ipsum, no placeholders like "[Your Name]", no "Coming soon".
+- Write ORIGINAL copy. Never copy sentences or phrases from the job post, and never include the client's real business name, people's names or contact details.
 - Never claim real awards, certifications, or statistics about a real company. Plausible demo figures are fine for an invented demo brand.
 - Headings: short and punchy (under 9 words). Body: 1-3 sentences.
 - Use icon names from the allowed list only.

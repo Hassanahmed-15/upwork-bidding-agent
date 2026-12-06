@@ -26,7 +26,7 @@ A personal, approval-gated Upwork bidding pipeline that costs $0/month on free t
 
 | Path | What it is |
 |---|---|
-| `packages/shared` | Domain logic shared by every component: job state machine, preference schema and defaults, filters, weighted scoring, LLM output schemas, agent API contract (zod), schedule/timezone maths, proposal style rules, portfolio matching. |
+| `packages/shared` | Domain logic shared by every component: job state machine, preference schema and defaults, filters, LLM output schemas, agent API contract (zod), schedule/timezone maths, proposal style rules, portfolio matching. |
 | `supabase/migrations` | Schema, state-machine trigger, RPCs, RLS, storage bucket. |
 | `supabase/tests` | Applies all migrations to real Postgres (PGlite) and tests RLS, transitions, the approval gate, task leasing and token auth. |
 | `apps/dashboard` | Next.js 16 static export (Tailwind 4) + `functions/api/[[route]].ts` (agent API on Pages Functions, implemented in `server/agent-api.ts`). |
@@ -44,7 +44,7 @@ A personal, approval-gated Upwork bidding pipeline that costs $0/month on free t
 ```
 DISCOVERED → ANALYSING → AWAITING_DEMO_APPROVAL ──(user approves)──▶ DEMO_QUEUED → BUILDING → DEPLOYING → TESTING
      │            │   ↘ SHORTLISTED (save for later / borderline)                       ▲            │        │
-     │            └──▶ ARCHIVED (filtered or low score; restorable)                     └── FIXING ◀──┴────────┘
+     │            └──▶ ARCHIVED (hidden by your filters; restorable)                     └── FIXING ◀──┴────────┘
      └──▶ ARCHIVED                                                                      TESTING → WRITING_PROPOSAL → READY_FOR_REVIEW
 REJECTED (user) · FAILED (with reason; retry from the right stage) · SUBMITTED (user, after submitting on Upwork)
 ```
@@ -59,18 +59,12 @@ REJECTED (user) · FAILED (with reason; retry from the right stage) · SUBMITTED
 
 **Upwork via the official MCP server only.** The agent is an MCP client built on the official TypeScript SDK. It uses OAuth 2.1 with PKCE and dynamic client registration; the server advertises public clients, so no API key is needed. Tokens are stored in the macOS Keychain. Discovery inspects the tools your account actually exposes and only calls a search tool whose schema it can satisfy. If none exists, it says so and you use **Import job**. Nothing is scraped.
 
-**Scoring.** The six weighted dimensions are configurable and normalised to 100:
+**No AI scoring or ranking (API & MCP Terms §5.9).** §5.9 prohibits an Agent from *"independently selecting, ranking, scoring, or recommending among … postings … using criteria the Agent itself determines."* So search results are listed in Upwork's order. The only filters applied are the ones *you* set (keywords, budget, client rating, countries and so on), which §5.9(a) explicitly allows, and a job is hidden only when known data contradicts one of them. The agent analyses a job only after you choose it, and the result is a factual brief and demo plan with no score, fit verdict or recommendation.
 
-| Dimension | Source |
-|---|---|
-| skills_match | blended: skill overlap from data plus the LLM's judgement |
-| budget_suitability | data (budget vs your minimums and estimated hours), blended with the LLM |
-| client_quality | data only |
-| competition | data only |
-| demo_feasibility | LLM |
-| requirements_clarity | LLM |
-
-Missing data scores a neutral 50 with a note. Hard filters only exclude a job on *known* data that contradicts a preference, never on missing data.
+**Data about other Upwork users (§8.5) and sharing (§8.6).**
+- Client details and raw MCP payloads are cleared 24 hours after discovery, and all job content after 30 days. Purges run hourly through `pg_cron`, on each dashboard load, and from the agent.
+- Telegram messages carry no job details, only a dashboard link.
+- Public demos use an invented brand name. Names and verbatim sentences from the post are removed deterministically, and the workspace state (which contains the plan) is never committed.
 
 ## Demo Builder: why a hybrid generator
 

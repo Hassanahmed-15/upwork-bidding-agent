@@ -1,19 +1,9 @@
 'use client';
 
-import { DEFAULT_SCORING_WEIGHTS, SCORE_DIMENSIONS, type Preferences } from '@uba/shared';
-import { RotateCcw } from 'lucide-react';
-import { Button, Field, Input, Notice, Select, SectionTitle, Switch, TagInput } from '../ui';
+import type { Preferences } from '@uba/shared';
+import { Field, Input, Notice, Select, Switch, TagInput } from '../ui';
 import { SaveBar, usePrefs } from './prefs-context';
 import { cn } from '@/lib/format';
-
-const DIM_LABELS: Record<string, string> = {
-  skills_match: 'Skills match',
-  budget_suitability: 'Budget suitability',
-  demo_feasibility: 'Demo feasibility',
-  client_quality: 'Client quality',
-  requirements_clarity: 'Requirements clarity',
-  competition: 'Competition',
-};
 
 function numOrNull(v: string): number | null {
   if (v.trim() === '') return null;
@@ -42,8 +32,7 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 export function PreferencesTab() {
-  const { draft: p, set, update, errors, storedInvalid } = usePrefs();
-  const weightSum = SCORE_DIMENSIONS.reduce((a, k) => a + (p.scoring_weights[k] ?? 0), 0);
+  const { draft: p, set, errors, storedInvalid } = usePrefs();
 
   const toggleLevel = (lvl: 'entry' | 'intermediate' | 'expert') =>
     set('experience_levels', p.experience_levels.includes(lvl) ? p.experience_levels.filter((x) => x !== lvl) : [...p.experience_levels, lvl]);
@@ -125,44 +114,7 @@ export function PreferencesTab() {
         </div>
       </Section>
 
-      <Section title="Scoring weights" description="How the 0–100 match score is weighted. Weights are normalised, so they don't need to add to exactly 100.">
-        <div className="space-y-3 sm:col-span-2">
-          {SCORE_DIMENSIONS.map((k) => (
-            <div key={k} className="grid grid-cols-[1fr_auto] items-center gap-3 sm:grid-cols-[180px_1fr_64px]">
-              <span className="text-sm text-fg">{DIM_LABELS[k]}</span>
-              <input
-                type="range"
-                min={0}
-                max={50}
-                value={p.scoring_weights[k]}
-                onChange={(e) => update((d) => ({ ...d, scoring_weights: { ...d.scoring_weights, [k]: Number(e.target.value) } }))}
-                className="order-3 col-span-2 accent-[var(--brand)] sm:order-none sm:col-span-1"
-              />
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                value={p.scoring_weights[k]}
-                onChange={(e) => update((d) => ({ ...d, scoring_weights: { ...d.scoring_weights, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } }))}
-                className="h-8 w-16 text-right"
-              />
-            </div>
-          ))}
-          <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
-            <span className={cn('font-medium', weightSum === 100 ? 'text-success' : 'text-warning')}>
-              Total: {weightSum}
-              {weightSum !== 100 && ' (will be normalised to 100)'}
-            </span>
-            <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={() => set('scoring_weights', { ...DEFAULT_SCORING_WEIGHTS })}>
-              Reset to 25/20/20/15/10/10
-            </Button>
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Thresholds" description="Scores at or above the approval threshold go to Awaiting demo approval; between the two, Shortlisted; below, Archived.">
-        <NumberField label="Approval threshold" value={p.approval_threshold} onChange={(v) => set('approval_threshold', Math.round(v ?? 70))} error={errors.approval_threshold} step="1" />
-        <NumberField label="Shortlist threshold" value={p.shortlist_threshold} onChange={(v) => set('shortlist_threshold', Math.round(v ?? 50))} error={errors.shortlist_threshold} step="1" />
+      <Section title="General" description="The agent never scores or ranks jobs (Upwork API terms §5.9). Your filters above decide which search results are hidden; you choose which jobs to analyse.">
         <Field label="Timezone" hint="Used for schedules and dates" className="sm:col-span-2">
           <Input value={p.timezone} onChange={(e) => set('timezone', e.target.value)} />
         </Field>

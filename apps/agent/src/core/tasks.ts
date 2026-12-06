@@ -99,7 +99,7 @@ async function handleJobAfterFailure(ctx: ReturnType<typeof buildContext>, task:
     // build_demo marks the job FAILED itself on final failure.
     await activity(ctx, willRetry ? 'warn' : 'error', 'task_failed', `${task.type} failed${willRetry ? ' (will retry)' : ''}: ${msg}`, job.id);
     if (!willRetry && task.type !== 'build_demo') {
-      await ctx.notifier.notify({ event: 'task_failed', jobId: job.id, title: `${task.type.replace('_', ' ')} failed`, body: `${job.title}\n\n${msg.slice(0, 500)}`, links: [{ label: 'Details', url: dashboardLink(ctx, `/jobs/view/?id=${job.id}`) }] });
+      await ctx.notifier.notify({ event: 'task_failed', jobId: job.id, title: `${task.type.replace('_', ' ')} failed`, body: msg.slice(0, 500), links: [{ label: 'Details', url: dashboardLink(ctx, `/jobs/view/?id=${job.id}`) }] });
     }
   } catch (err) {
     log.warn(`Could not update job after failure: ${errorMessage(err)}`);

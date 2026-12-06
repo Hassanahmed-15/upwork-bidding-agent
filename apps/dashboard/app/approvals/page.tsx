@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { CheckSquare, ChevronDown, ExternalLink, ShieldCheck } from 'lucide-react';
 import { formatBudget } from '@uba/shared';
-import { Card, CardBody, EmptyState, ErrorBox, Notice, PageHeader, ScoreRing, SectionTitle, Skeleton, Tabs } from '@/components/ui';
-import { DemoPlanView, EstimateChips, planToRequirements, ScoreBreakdown } from '@/components/analysis-view';
+import { Card, CardBody, EmptyState, ErrorBox, Notice, PageHeader, SectionTitle, Skeleton, Tabs } from '@/components/ui';
+import { DemoPlanView, EstimateChips, planToRequirements } from '@/components/analysis-view';
 import { ApprovalPanel } from '@/components/job-actions';
 import { cn, timeAgo } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -18,7 +18,7 @@ interface Item {
 
 async function load(): Promise<Item[]> {
   const sb = supabase();
-  const jobs = unwrap(await sb.from('jobs').select('*').eq('status', 'AWAITING_DEMO_APPROVAL').order('match_score', { ascending: false, nullsFirst: false })) as JobRow[];
+  const jobs = unwrap(await sb.from('jobs').select('*').eq('status', 'AWAITING_DEMO_APPROVAL').order('status_changed_at', { ascending: false })) as JobRow[];
   if (!jobs.length) return [];
   const analyses = unwrap(
     await sb
@@ -42,7 +42,7 @@ export default function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader title="Demo approvals" description="Jobs that cleared your approval threshold. Approve to build a demo, or reject or save them for later." />
+      <PageHeader title="Demo approvals" description="Jobs you chose to analyse. Approve to build a demo, or reject/save for later." />
       <Notice tone="info" icon={<ShieldCheck className="size-4" />} className="mb-6" title="You stay in control">
         The agent never builds a demo, creates a repository or deploys anything for a job you haven&apos;t approved here. Every job you approve gets its own demo.
       </Notice>
@@ -57,7 +57,7 @@ export default function ApprovalsPage() {
           <EmptyState
             icon={<CheckSquare className="size-5" />}
             title="You're all caught up"
-            description="When the Job Analyst scores a job at or above your approval threshold, it appears here for review. Shortlisted jobs can also be moved here from the Jobs page."
+            description="Jobs appear here after you pick them on the Jobs page and click Analyse this job. The agent never ranks or scores jobs for you."
           />
         </Card>
       ) : (
@@ -75,13 +75,12 @@ function ApprovalCard({ item, onDone }: { item: Item; onDone: () => void }) {
   const { job, analysis } = item;
   const a = analysis?.analysis ?? null;
   const plan = analysis?.demo_plan ?? null;
-  const [tab, setTab] = useState<'analysis' | 'plan' | 'description' | 'score'>('analysis');
+  const [tab, setTab] = useState<'analysis' | 'plan' | 'description'>('analysis');
   const [expanded, setExpanded] = useState(true);
 
   return (
     <Card className="overflow-hidden">
       <div className="flex items-start gap-4 border-b border-border px-5 py-4">
-        <ScoreRing score={analysis?.score ?? job.match_score} size={52} />
         <div className="min-w-0 flex-1">
           <a href={`/jobs/view/?id=${job.id}`} className="text-base font-semibold text-fg hover:text-brand">
             {job.title}
@@ -119,7 +118,6 @@ function ApprovalCard({ item, onDone }: { item: Item; onDone: () => void }) {
                   { id: 'analysis', label: 'Analysis' },
                   { id: 'plan', label: 'Demo plan' },
                   { id: 'description', label: 'Description' },
-                  { id: 'score', label: 'Score' },
                 ]}
               />
             </div>
@@ -130,10 +128,6 @@ function ApprovalCard({ item, onDone }: { item: Item; onDone: () => void }) {
                     <div>
                       <SectionTitle>What they want</SectionTitle>
                       <p className="text-fg">{a.client_wants}</p>
-                    </div>
-                    <div>
-                      <SectionTitle>Fit</SectionTitle>
-                      <p className="text-fg">{a.fit_summary || '—'}</p>
                     </div>
                     {!!a.risks.length && (
                       <div>
@@ -155,14 +149,13 @@ function ApprovalCard({ item, onDone }: { item: Item; onDone: () => void }) {
                         </ul>
                       </div>
                     )}
-                    {a.demo_reason && <p className="text-xs text-muted">Demo: {a.demo_reason}</p>}
+                    {a.demo_notes && <p className="text-xs text-muted">What a demo could show: {a.demo_notes}</p>}
                   </div>
                 ) : (
                   <p className="text-sm text-subtle italic">No analysis stored for this job.</p>
                 ))}
               {tab === 'plan' && (plan ? <DemoPlanView plan={plan} /> : <p className="text-sm text-subtle italic">No demo plan yet. The builder will plan from your requirements text.</p>)}
               {tab === 'description' && <p className="prose-pre text-sm leading-relaxed text-fg">{job.description || '—'}</p>}
-              {tab === 'score' && (analysis ? <ScoreBreakdown breakdown={analysis.score_breakdown} /> : <p className="text-sm text-subtle italic">Not scored.</p>)}
             </CardBody>
           </div>
           <div className="bg-surface-2/40 lg:col-span-2">

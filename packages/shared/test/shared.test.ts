@@ -3,8 +3,6 @@ import {
   applyPreferenceFilters,
   canonicalJobUrl,
   canTransition,
-  computeJobScore,
-  decideFromScore,
   DEFAULT_PORTFOLIO,
   DEFAULT_PREFERENCES,
   enforceProposalStyle,
@@ -12,7 +10,6 @@ import {
   isRunDue,
   matchPortfolio,
   nextOccurrence,
-  normaliseWeights,
   parseProposalRange,
   PreferencesSchema,
   removeDashes,
@@ -115,45 +112,6 @@ describe('preference filters', () => {
     expect(r.violations).toHaveLength(1);
     const r2 = applyPreferenceFilters({ ...baseJob, title: 'Happy clinic', description: 'appointments' }, { ...prefs, exclude_keywords: ['app'] });
     expect(r2.violations).toHaveLength(0);
-  });
-});
-
-describe('scoring', () => {
-  const ai = {
-    skills_match: { score: 90, reason: 'Core stack' },
-    demo_feasibility: { score: 85, reason: 'Simple marketing site' },
-    requirements_clarity: { score: 70, reason: 'Clear pages' },
-    budget_suitability: { score: 70, reason: 'Fair' },
-    estimated_hours: 20,
-  };
-
-  it('uses the configured weights and returns a 0-100 score', () => {
-    const r = computeJobScore(baseJob, DEFAULT_PREFERENCES, ai);
-    expect(r.total).toBeGreaterThan(60);
-    expect(r.total).toBeLessThanOrEqual(100);
-    const weightSum = Object.values(r.breakdown).reduce((a, d) => a + d.weight, 0);
-    expect(Math.round(weightSum)).toBe(100);
-    expect(r.breakdown.skills_match.weight).toBe(25);
-    expect(r.breakdown.competition.source).toBe('data');
-  });
-
-  it('scores missing data as neutral rather than zero', () => {
-    const r = computeJobScore({ ...baseJob, fixed_budget: null, job_type: 'unknown', client: {}, proposals_min: null, proposals_max: null, interviewing_count: null }, DEFAULT_PREFERENCES, ai);
-    expect(r.breakdown.client_quality).toMatchObject({ score: 50, source: 'neutral' });
-    expect(r.breakdown.competition).toMatchObject({ score: 50, source: 'neutral' });
-    expect(r.breakdown.budget_suitability).toMatchObject({ score: 50, source: 'neutral' });
-    expect(r.notes.length).toBe(3);
-  });
-
-  it('normalises custom weights', () => {
-    const w = normaliseWeights({ skills_match: 1, budget_suitability: 1, demo_feasibility: 0, client_quality: 0, requirements_clarity: 0, competition: 0 });
-    expect(w.skills_match).toBe(50);
-  });
-
-  it('maps scores to decisions using thresholds', () => {
-    expect(decideFromScore(75, DEFAULT_PREFERENCES)).toBe('awaiting_approval');
-    expect(decideFromScore(55, DEFAULT_PREFERENCES)).toBe('shortlisted');
-    expect(decideFromScore(20, DEFAULT_PREFERENCES)).toBe('archived');
   });
 });
 

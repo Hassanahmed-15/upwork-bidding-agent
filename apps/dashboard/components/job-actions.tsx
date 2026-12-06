@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Archive, Bookmark, CheckCircle2, ExternalLink, Hammer, RefreshCcw, RotateCcw, Send, ShieldCheck, ThumbsDown } from 'lucide-react';
+import { Archive, Bookmark, CheckCircle2, ExternalLink, Hammer, RefreshCcw, RotateCcw, Send, ShieldCheck, Sparkles, ThumbsDown } from 'lucide-react';
 import type { JobStatus } from '@uba/shared';
 import { Button, Dialog, Field, LinkButton, Notice, Textarea } from './ui';
 import { useToast } from './toast';
@@ -110,7 +110,7 @@ const RPC: Record<ActionKey, string> = {
 
 const SUCCESS: Record<ActionKey, string> = {
   request: 'Moved to the approval queue',
-  reanalyse: 'Re-analysis queued',
+  reanalyse: 'Analysis queued',
   retry: 'Retry queued',
   archive: 'Job archived',
   submitted: 'Marked as submitted',
@@ -118,7 +118,21 @@ const SUCCESS: Record<ActionKey, string> = {
 };
 
 /** Status-aware action buttons for a job (approval itself lives in ApprovalPanel). */
-export function JobActions({ jobId, status, url, onChanged, onApprove }: { jobId: string; status: JobStatus; url: string | null; onChanged?: () => void; onApprove?: () => void }) {
+export function JobActions({
+  jobId,
+  status,
+  url,
+  hasAnalysis = false,
+  onChanged,
+  onApprove,
+}: {
+  jobId: string;
+  status: JobStatus;
+  url: string | null;
+  hasAnalysis?: boolean;
+  onChanged?: () => void;
+  onApprove?: () => void;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState<ActionKey | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -152,13 +166,19 @@ export function JobActions({ jobId, status, url, onChanged, onApprove }: { jobId
     );
   if (['SHORTLISTED', 'REJECTED', 'ARCHIVED'].includes(status)) buttons.push(btn('request', 'Move to approval', <Send className="size-3.5" />, 'primary'));
   if (status === 'AWAITING_DEMO_APPROVAL') buttons.push(btn('save', 'Save for later', <Bookmark className="size-3.5" />));
-  if (['DISCOVERED', 'SHORTLISTED', 'AWAITING_DEMO_APPROVAL', 'ARCHIVED'].includes(status)) buttons.push(btn('reanalyse', 'Re-analyse', <RefreshCcw className="size-3.5" />));
+  // Analysis runs only on jobs the user picks (Upwork API & MCP Terms §5.9).
+  const canAnalyse = ['DISCOVERED', 'SHORTLISTED', 'AWAITING_DEMO_APPROVAL', 'ARCHIVED', 'FAILED'].includes(status);
+  if (canAnalyse) {
+    if (hasAnalysis) buttons.push(btn('reanalyse', 'Analyse again', <RefreshCcw className="size-3.5" />));
+    else buttons.unshift(btn('reanalyse', 'Analyse this job', <Sparkles className="size-3.5" />, 'primary'));
+  }
   if (status === 'FAILED') buttons.push(btn('retry', 'Retry', <RotateCcw className="size-3.5" />, 'primary'));
   if (status === 'READY_FOR_REVIEW') buttons.push(btn('submitted', 'Mark as submitted', <CheckCircle2 className="size-3.5" />, 'primary'));
   if (['SHORTLISTED', 'AWAITING_DEMO_APPROVAL', 'REJECTED', 'READY_FOR_REVIEW', 'SUBMITTED', 'FAILED'].includes(status))
     buttons.push(btn('archive', 'Archive', <Archive className="size-3.5" />, 'danger'));
 
   return (
+    <div className="flex flex-col gap-1.5 lg:items-end">
     <div className="flex flex-wrap gap-2">
       {buttons}
       {url && (
@@ -166,6 +186,8 @@ export function JobActions({ jobId, status, url, onChanged, onApprove }: { jobId
           Open on Upwork
         </LinkButton>
       )}
+    </div>
+      {canAnalyse && <p className="text-xs text-subtle">Analysis runs only on jobs you choose (Upwork API terms).</p>}
       <Dialog
         open={confirmSubmit}
         onClose={() => setConfirmSubmit(false)}

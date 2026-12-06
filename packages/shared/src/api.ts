@@ -83,8 +83,9 @@ export const ScoreBreakdownSchema = z.record(
 
 export const SaveAnalysisRequestSchema = z.object({
   model: shortText(120),
-  score: z.number().int().min(0).max(100),
-  score_breakdown: ScoreBreakdownSchema,
+  // No scoring (Upwork API & MCP Terms §5.9). Kept nullable for older rows.
+  score: z.number().int().min(0).max(100).nullable().default(null),
+  score_breakdown: ScoreBreakdownSchema.default({}),
   analysis: JobAnalysisOutputSchema,
   client_analysis: ClientAnalysisOutputSchema.nullable(),
   demo_plan: DemoPlanSchema.nullable(),

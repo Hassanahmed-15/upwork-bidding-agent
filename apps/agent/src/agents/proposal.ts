@@ -143,11 +143,10 @@ export async function proposalTask(ctx: AgentContext, jobId: string, opts: { ins
     event: 'proposal_ready',
     jobId,
     title: 'Proposal ready for review',
-    body: `${bundle.job.title}\nSuggested bid: ${draft.bidAmount ? `$${draft.bidAmount}${draft.bidType === 'hourly' ? '/hr' : ''}` : 'n/a'}\n\nNothing has been submitted. Review, edit and submit it yourself on Upwork.`,
+    body: 'Nothing has been submitted. Open the dashboard to review and edit it, then submit it yourself on Upwork.',
     links: [
       { label: 'Review proposal', url: dashboardLink(ctx, `/jobs/view/?id=${jobId}`) },
       { label: 'Live demo', url: demoUrl },
-      { label: 'Upwork job', url: bundle.job.url },
     ],
   });
   return { proposal_id: saved.id, version: saved.version, words: draft.styleReport.wordCount };

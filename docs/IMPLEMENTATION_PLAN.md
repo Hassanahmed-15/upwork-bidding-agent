@@ -31,10 +31,13 @@ The workspace was empty (greenfield). Findings from the initial investigation:
 | Pexels (optional) | better stock photos | free API key |
 
 ## Upwork policy review (December 2026)
-- **Searches are user-directed only.** The scheduled times are reminders, enforced in the API (403) and in the agent. This follows API & MCP Terms §4.1 as reported, which allows only *specific, user-directed* tasks and no continuous monitoring, and the bots policy's warning against background polling.
-- **30-day retention.** MCP outputs and derived analyses are redacted after 30 days, the reported hard limit.
+- **Searches are user-directed only.** The scheduled times are reminders, enforced in the API (403) and in the agent. This follows API & MCP Terms §4.1, which allows only *specific, user-directed* tasks and no continuous monitoring, and the bots policy's warning against background polling.
+- **No AI scoring or ranking (§5.9).** Jobs are listed in Upwork's order and filtered only by your settings; analysis runs only on jobs you pick, and produces a factual brief with no score or recommendation.
+- **Retention.** Client details (data about another Upwork user) are cleared after 24 hours (§8.5); all MCP outputs and analyses after at most 30 days (§8.6). Your proposals are kept (§8.6: *"Your own notes and proposal text are not … MCP outputs"*).
+- **No sharing (§8.6, §8.2(c)).** Telegram gets no job details; public demos use invented brand names and never reuse post text.
+- **Read-only MCP access.** A hard allowlist means the agent can only call `find_jobs`, `list_accounts`, `search_help_center` and `get_tool_help`; write tools (submit proposals, messages, offers) are blocked in code.
 - **Unchanged and compliant:** no auto-submission of proposals or Connects, no scraping, AI drafts are always reviewed and sent by you, no freelancer contact details in demos or proposals, personal use only.
-- Upwork's legal pages block automated fetching, so these rules were taken from search-indexed copies. Re-check [upwork.com/legal](https://www.upwork.com/legal) periodically.
+- Verified against the official *Upwork API & MCP Terms of Use* PDF (downloaded December 2026). Re-check [upwork.com/legal](https://www.upwork.com/legal) when Upwork announces updates (§1.3).
 
 ## Known limitations (honest)
 - **Upwork job search depends on your account's MCP tools.** Upwork describes the server around hiring workflows: searching talent, posting and managing jobs. If no freelancer job-search tool is exposed, automatic discovery reports that clearly and you use **Import job**. Everything after import is identical.

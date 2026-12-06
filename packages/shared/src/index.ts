@@ -2,7 +2,6 @@ export * from './statuses';
 export * from './preferences';
 export * from './jobs';
 export * from './filters';
-export * from './scoring';
 export * from './ai-schemas';
 export * from './schedule';
 export * from './proposal-style';

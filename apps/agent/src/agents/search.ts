@@ -7,7 +7,7 @@ import { activity, dashboardLink, withRun, type AgentContext } from '../core/con
 import { errorMessage, logger } from '../core/log';
 import { discoverJobs, fetchJobDetails } from '../upwork/discovery';
 import { UpworkLoginRequiredError, UpworkSession } from '../upwork/mcp';
-import { analyseJob } from './analyst';
+import { analyseJob, applyUserFilters } from './analyst';
 
 const log = logger('search');
 
@@ -38,21 +38,16 @@ export async function searchJobs(ctx: AgentContext, payload: { schedule_id?: str
       }
       const upserted = result.jobs.length ? await ctx.api.upsertJobs(result.jobs) : [];
       const created = upserted.filter((r) => r.created);
-      for (const r of created) {
-        await ctx.api.enqueueTask({ type: 'analyse_job', job_id: r.id, dedupe_key: `analyse_job:${r.id}`, priority: 55 });
-      }
-      const msg = `Search via ${result.toolUsed}: ${result.jobs.length} jobs found, ${created.length} new${result.errors.length ? `, ${result.errors.length} query errors` : ''}`;
+      // Only YOUR filters are applied (allowed by §5.9(a)); nothing is analysed, scored or
+      // ranked automatically. You pick which jobs to analyse in the dashboard.
+      const { hidden } = await applyUserFilters(ctx, created.map((r) => r.id));
+      const msg = `Search via ${result.toolUsed}: ${result.jobs.length} jobs found, ${created.length} new, ${hidden} hidden by your filters${result.errors.length ? `, ${result.errors.length} query errors` : ''}`;
       await activity(ctx, result.errors.length ? 'warn' : 'success', 'search_completed', msg, null, { errors: result.errors.slice(0, 10) });
       if (created.length) {
         await ctx.notifier.notify({
           event: 'new_jobs',
           title: `${created.length} new job${created.length === 1 ? '' : 's'} found`,
-          // upsert results come back in input order
-          body: result.jobs
-            .filter((_, i) => upserted[i]?.created)
-            .slice(0, 5)
-            .map((j) => `• ${j.title}`)
-            .join('\n'),
+          body: `Shown in Upwork's order${hidden ? `; ${hidden} hidden by your filters` : ''}. Open the dashboard and pick the ones to analyse.`,
           links: [{ label: 'Open dashboard', url: dashboardLink(ctx, '/jobs/') }],
         });
       }

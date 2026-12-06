@@ -16,7 +16,7 @@ npm test            # shared + agent + API + database tests (no accounts needed)
 
 1. Create a free project at <https://supabase.com/dashboard>.
 2. **Apply the migrations.** Choose one option:
-   - **SQL Editor:** open each file in `supabase/migrations/` in name order (`…0001_schema.sql` through `…0006_compliance.sql`), paste it and click **Run**.
+   - **SQL Editor:** open each file in `supabase/migrations/` in name order (`…0001_schema.sql` through `…0007_no_scoring_client_24h.sql`), paste it and click **Run**.
    - **CLI:**
      ```bash
      npx supabase login

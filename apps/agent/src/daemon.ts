@@ -156,9 +156,9 @@ export async function runDaemon(): Promise<void> {
     try {
       if (Date.now() - lastConfig > 2 * 60_000) await refreshConfig();
       if (Date.now() - lastScheduleCheck > 60_000) await checkSchedules();
-      if (Date.now() - lastPurge > 6 * 3600_000) {
+      if (Date.now() - lastPurge > 3600_000) {
         lastPurge = Date.now();
-        // Upwork data retention: job content older than 30 days is redacted.
+        // Upwork data retention: client details after 24h (§8.5), all job content after 30 days (§8.6).
         await api.purgeExpired().then((r) => log.info(`Retention purge: ${JSON.stringify(r)}`)).catch((err) => log.warn(`Retention purge failed: ${errorMessage(err)}`));
       }
       await flushActivity({ api });
