@@ -105,6 +105,12 @@ function JobDetailInner() {
         </Notice>
       )}
 
+      {job.purged_at && (
+        <Notice tone="info" title="Job details removed after 30 days">
+          Upwork&apos;s API terms limit how long job data may be kept, so this job&apos;s description, client details and analysis were removed on {formatDate(job.purged_at)}. Your proposal and demo are kept. Open the job on Upwork to see it again.
+        </Notice>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card>

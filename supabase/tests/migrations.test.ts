@@ -229,6 +229,45 @@ describe('manual import and user RPCs', () => {
   });
 });
 
+describe('Upwork compliance', () => {
+  it('purges job content after 30 days but keeps proposals and demos', async () => {
+    const [{ id }] = (await asService(() =>
+      db.query<{ id: string }>(`select * from public.upsert_jobs($1::uuid, $2::jsonb)`, [
+        USER_B,
+        JSON.stringify([{ upwork_job_id: '~01old0000000000aa', canonical_url: 'https://www.upwork.com/jobs/~01old0000000000aa', title: 'Old job', description: 'Secret details', client: { country: 'US', rating: 5 }, source: 'upwork_mcp', source_data: { raw: true } }]),
+      ]),
+    )).rows as [{ id: string }];
+    await db.query(`insert into public.job_analyses (job_id, user_id, model, score, analysis) values ($1, $2, 'm', 80, '{"client_wants":"x"}')`, [id, USER_B]);
+    const demo = await one<{ id: string }>(`insert into public.demo_projects (user_id, job_id, name, slug) values ($1, $2, 'Old demo', 'old-demo') returning id`, [USER_B, id]);
+    await db.query(`insert into public.proposals (user_id, job_id, demo_id, body) values ($1, $2, $3, 'My proposal text')`, [USER_B, id, demo.id]);
+    await db.query(`update public.jobs set discovered_at = now() - interval '31 days' where id = $1`, [id]);
+
+    const res = await asUser(USER_B, () => db.query<{ purge_my_expired_data: { jobs_purged: number } }>(`select public.purge_my_expired_data()`));
+    expect(res.rows[0]!.purge_my_expired_data.jobs_purged).toBe(1);
+
+    const job = await one<{ title: string; description: string; client: object; source_data: unknown; purged_at: string | null; upwork_job_id: string }>(`select title, description, client, source_data, purged_at, upwork_job_id from public.jobs where id = $1`, [id]);
+    expect(job.description).toBe('');
+    expect(job.title).not.toContain('Old job');
+    expect(job.client).toEqual({});
+    expect(job.source_data).toBeNull();
+    expect(job.purged_at).not.toBeNull();
+    expect(job.upwork_job_id).toBe('~01old0000000000aa'); // kept only to prevent re-importing
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.job_analyses where job_id = $1`, [id])).n).toBe(0);
+    expect((await one<{ body: string }>(`select body from public.proposals where job_id = $1`, [id])).body).toBe('My proposal text');
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.demo_projects where id = $1`, [demo.id])).n).toBe(1);
+
+    // Recent jobs are untouched, and users cannot call the service-level purge for others.
+    const recent = await one<{ n: number }>(`select count(*)::int as n from public.jobs where user_id = $1 and purged_at is null`, [USER_B]);
+    expect(recent.n).toBeGreaterThan(0);
+    await expect(asUser(USER_B, () => db.query(`select public.purge_expired_upwork_data($1, 30)`, [USER_A]))).rejects.toThrow(/permission denied/);
+  });
+
+  it('marks dashboard-started searches as user-directed', async () => {
+    const t = await one<{ payload: { trigger: string } }>(`select payload from public.agent_tasks where user_id = $1 and type = 'search_jobs' limit 1`, [USER_A]);
+    expect(t.payload.trigger).toBe('manual');
+  });
+});
+
 describe('agent tokens', () => {
   it('stores only a hash, authenticates by hash, and rate limits', async () => {
     const res = await asUser(USER_A, () => db.query<{ create_agent_token: string }>(`select public.create_agent_token('test')`));

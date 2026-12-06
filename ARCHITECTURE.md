@@ -18,7 +18,7 @@ A personal, approval-gated Upwork bidding pipeline that costs $0/month on free t
   │   ├─ GitHub REST + git            one private repo per demo (GIT_ASKPASS)                 │
   │   ├─ wrangler → Cloudflare Pages  one Pages project per demo                              │
   │   └─ Telegram Bot API             notifications                                           │
-  │ launchd: com.uba.agent (KeepAlive) · com.uba.agent.search (StartCalendarInterval)         │
+  │ launchd: com.uba.agent (KeepAlive) · com.uba.agent.search (reminders, StartCalendarInterval)│
   └───────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -53,7 +53,9 @@ REJECTED (user) · FAILED (with reason; retry from the right stage) · SUBMITTED
 
 **Task queue with leases.** The dashboard and agent enqueue tasks in `agent_tasks`, deduplicated by key. The agent claims them with `FOR UPDATE SKIP LOCKED` and holds a lease that it extends while working. If the Mac sleeps or crashes, the lease expires and the task is re-queued, or failed once `max_attempts` is reached. While the Mac is offline, tasks simply wait.
 
-**Scheduling.** Search times are stored per schedule in `Asia/Karachi` (editable). The daemon converts them to the Mac's local zone and writes a launchd `StartCalendarInterval` job, so launchd fires missed runs on wake. The daemon also checks for due runs within a 3-hour grace window as a backstop. Both paths deduplicate through `last_run_at` and the `search_jobs` dedupe key.
+**Scheduling and Upwork compliance.** Upwork's API & MCP Terms reportedly allow searches only as a *specific, user-directed task* and exclude continuous monitoring. So searches run only when you start them: the dashboard RPC marks them `trigger: manual` and the CLI marks them `trigger: cli`. Both the agent API (HTTP 403) and the agent refuse anything else. Your times (stored in `Asia/Karachi`) drive **reminders** instead: launchd `StartCalendarInterval` plus an in-daemon backstop send a Telegram and dashboard reminder, deduplicated through `last_run_at`.
+
+**Data retention (30 days).** `purge_expired_upwork_data` redacts the description, budget, client stats, raw MCP data and analyses of jobs older than 30 days, and clears related logs and notifications. Your proposals and demos are kept, as are the Upwork job id and URL, which stay as references to prevent re-imports. It runs daily via `pg_cron` when available, on every dashboard session, and every 6 hours from the agent.
 
 **Upwork via the official MCP server only.** The agent is an MCP client built on the official TypeScript SDK. It uses OAuth 2.1 with PKCE and dynamic client registration; the server advertises public clients, so no API key is needed. Tokens are stored in the macOS Keychain. Discovery inspects the tools your account actually exposes and only calls a search tool whose schema it can satisfy. If none exists, it says so and you use **Import job**. Nothing is scraped.
 

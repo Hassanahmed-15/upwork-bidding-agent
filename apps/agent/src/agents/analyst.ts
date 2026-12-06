@@ -9,6 +9,7 @@ import {
   computeJobScore,
   decideFromScore,
   DemoPlanSchema,
+  fallbackBid,
   formatBudget,
   JobAnalysisOutputSchema,
   type ClientAnalysisOutput,
@@ -87,7 +88,16 @@ export async function analyseJob(ctx: AgentContext, jobId: string, opts: { taskI
     });
     run.addUsage(usage);
     run.summary = `${data.client_wants.slice(0, 300)} | demo feasibility ${data.demo_feasibility.score}`;
-    return data as JobAnalysisOutput;
+    const out = data as JobAnalysisOutput;
+    if (out.suggested_bid_amount == null) {
+      const bid = fallbackBid(job, out.estimated_hours, ctx.prefs.min_hourly_rate);
+      if (bid != null) {
+        out.suggested_bid_amount = bid;
+        out.suggested_bid_type = job.job_type === 'hourly' ? 'hourly' : 'fixed';
+        out.suggested_bid_rationale = `${out.suggested_bid_rationale} (Model gave no figure; derived from the posted budget.)`.trim();
+      }
+    }
+    return out;
   });
   await ctx.keepAlive();
 

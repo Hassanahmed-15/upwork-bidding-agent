@@ -13,6 +13,8 @@ import { recommendModels } from './core/models';
 import { keychainDelete, keychainGet, keychainSet } from './core/secrets';
 import { upworkLogin, upworkLogout, UpworkSession } from './upwork/mcp';
 import { planSearch } from './upwork/discovery';
+import { sendSearchReminder } from './core/reminders';
+import { Notifier } from './notify/telegram';
 
 const log = logger('cli');
 const SECRET_NAMES = ['AGENT_TOKEN', 'GITHUB_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'TELEGRAM_BOT_TOKEN', 'PEXELS_API_KEY'];
@@ -26,8 +28,8 @@ Daemon & scheduling
   launchd:install            Install + start the launchd agent (starts at login, restarts on crash)
   launchd:uninstall          Stop and remove launchd jobs
   launchd:status             Show launchd job state
-  search:now                 Queue a job search immediately
-  search:scheduled           (launchd) Queue a search if a schedule is due
+  search:now                 Run a job search now (user-directed; the only way searches start)
+  search:scheduled           (launchd) Send a search reminder if one is due
 
 Integrations
   doctor                     Check Ollama, Upwork MCP, GitHub, Cloudflare, Telegram, Playwright, sandbox
@@ -164,13 +166,14 @@ async function main() {
       syncSearchSchedule(remote.schedules);
       const due = remote.schedules.filter((s) => isRunDue({ time_of_day: s.time_of_day, timezone: s.timezone, enabled: s.enabled }, s.last_run_at ? new Date(s.last_run_at) : null, new Date(), 240));
       if (!due.length) {
-        console.log('No schedule due (already ran or disabled).');
+        console.log('No reminder due (already sent or disabled).');
         return;
       }
+      // Reminder only (Upwork API & MCP Terms: searches must be user-directed).
       const s = due[0]!;
-      const id = await a.enqueueTask({ type: 'search_jobs', payload: { schedule_id: s.id, trigger: 'launchd' }, dedupe_key: 'search_jobs', priority: 40 });
-      await a.scheduleRan(s.id);
-      console.log(`Scheduled search for ${s.time_of_day} ${s.timezone} queued (task ${id}).`);
+      const cfg = loadConfig();
+      await sendSearchReminder(a, new Notifier(a, cfg.telegramBotToken, remote.preferences), s, remote.preferences.dashboard_url || cfg.dashboardUrl);
+      console.log(`Search reminder sent for ${s.time_of_day} ${s.timezone}.`);
       return;
     }
     case 'local:run': {

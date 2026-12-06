@@ -2,6 +2,8 @@
 
 A personal, **$0/month** AI system that finds suitable Upwork jobs, analyses and scores them, and, **only after you approve**, builds a custom demo website. It pushes the code to GitHub, deploys the demo to Cloudflare Pages, tests it with Playwright, fixes what it can and drafts a tailored proposal. You review everything in a dashboard and submit on Upwork yourself.
 
+> **Upwork compliance:** it never submits proposals or spends Connects, never scrapes, only searches when you start it, and removes Upwork job data after 30 days (Upwork's retention limit).
+>
 > **It never submits proposals or spends Connects.** Demo builds start only when you click **Approve**, and the database refuses every other path.
 
 ```
@@ -35,7 +37,7 @@ Production setup: **[SETUP.md](SETUP.md)**. Design and security: **[ARCHITECTURE
 
 ## Workflow
 
-1. **Discovery.** Searches run at 09:00, 14:00 and 21:00 Asia/Karachi (editable) through the official Upwork MCP tools your account exposes. You can also use **Import job** with a URL and description, which works whatever tools are available.
+1. **Discovery.** You start each search (*Run search now* or `search:now`), and it runs through the official Upwork MCP tools your account exposes. At 09:00, 14:00 and 21:00 Asia/Karachi (editable) you get a reminder; searches never run on a timer, because Upwork's API & MCP Terms only allow user-directed searches. You can also use **Import job** with a URL and description, which works whatever tools are available.
 2. **Filters.** Your exclusions are applied deterministically: keywords, countries, budget, rating, hires, competition, age, job type and experience level. Only *known* data can exclude a job.
 3. **Analysis.**
    - The Job Analyst and Client Analyst read the job; untrusted text is fenced against prompt injection.

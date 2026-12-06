@@ -51,6 +51,7 @@ export interface JobRow {
   status: JobStatus;
   status_changed_at: string;
   status_reason: string | null;
+  purged_at?: string | null;
   failure_reason: string | null;
   match_score: number | null;
   saved_for_later: boolean;

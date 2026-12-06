@@ -218,5 +218,9 @@ describe('portfolio matching', () => {
     const law = matchPortfolio(DEFAULT_PORTFOLIO, 'Modern website for a small law firm of attorneys');
     expect(law.map((m) => m.item.url)).toContain('https://13alawchambers.com');
     expect(matchPortfolio(DEFAULT_PORTFOLIO, 'Python data scraping script')).toEqual([]);
+    // Tech stack alone never makes a project relevant.
+    expect(matchPortfolio(DEFAULT_PORTFOLIO, 'Need a Next.js and React developer')).toEqual([]);
+    // A Wix job does match the Wix projects.
+    expect(matchPortfolio(DEFAULT_PORTFOLIO, 'Redesign our Wix Studio site').length).toBeGreaterThan(0);
   });
 });

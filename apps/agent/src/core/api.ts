@@ -126,6 +126,7 @@ export interface AgentApi {
   uploadScreenshot(demoId: string, filename: string, data: Buffer): Promise<string | null>;
   createProposal(req: In<typeof CreateProposalRequestSchema>): Promise<{ id: string; version: number }>;
   notification(req: In<typeof CreateNotificationRequestSchema>): Promise<void>;
+  purgeExpired(): Promise<Record<string, unknown>>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -283,5 +284,8 @@ export class HttpAgentApi implements AgentApi {
   }
   async notification(req: In<typeof CreateNotificationRequestSchema>) {
     await this.req('POST', '/notifications', req);
+  }
+  purgeExpired() {
+    return this.req<Record<string, unknown>>('POST', '/maintenance/purge', {});
   }
 }

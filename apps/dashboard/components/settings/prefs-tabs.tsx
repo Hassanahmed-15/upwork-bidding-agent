@@ -127,6 +127,7 @@ const EVENT_LABELS: Record<NotificationEvent, string> = {
   qa_failed: 'QA failed',
   proposal_ready: 'Proposal ready',
   task_failed: 'An agent task failed',
+  search_reminder: 'Search reminders at your scheduled times',
 };
 
 export function NotificationsTab({ heartbeat }: { heartbeat: HeartbeatRow | null }) {

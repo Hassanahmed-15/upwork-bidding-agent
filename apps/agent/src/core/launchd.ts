@@ -1,7 +1,8 @@
 /**
  * macOS launchd integration.
  *  - com.uba.agent        : the daemon (RunAtLoad + KeepAlive), restarts on crash/login.
- *  - com.uba.agent.search : StartCalendarInterval at the configured search times
+ *  - com.uba.agent.search : StartCalendarInterval at your reminder times (sends a
+ *                           reminder; searches are always user-directed per Upwork's terms)
  *                           (converted from the schedule's timezone to the Mac's local
  *                           time). launchd fires missed runs once the Mac wakes.
  */

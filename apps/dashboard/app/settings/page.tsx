@@ -16,7 +16,7 @@ import type { DashboardStats } from '@/lib/types';
 
 const TABS = [
   { id: 'preferences', label: 'Job preferences' },
-  { id: 'schedule', label: 'Search schedule' },
+  { id: 'schedule', label: 'Search reminders' },
   { id: 'models', label: 'AI models' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'notifications', label: 'Notifications' },

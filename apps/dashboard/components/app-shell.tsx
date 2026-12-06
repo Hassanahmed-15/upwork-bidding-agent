@@ -98,6 +98,17 @@ function Shell({ children, email }: { children: ReactNode; email: string }) {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  // Upwork data retention: redact job content older than 30 days (once per session).
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('uba-purged')) return;
+      sessionStorage.setItem('uba-purged', '1');
+    } catch {
+      /* storage unavailable: purge anyway */
+    }
+    void supabase().rpc('purge_my_expired_data');
+  }, []);
+
   const nav = (
     <nav className="flex flex-col gap-0.5 px-3">
       {NAV.map((item) => {

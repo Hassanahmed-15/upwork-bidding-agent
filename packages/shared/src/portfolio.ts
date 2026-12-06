@@ -72,6 +72,8 @@ export const DEFAULT_PORTFOLIO: PortfolioItem[] = [
   },
 ];
 
+const TECH_TAGS = new Set(['next.js', 'react', 'web app', 'no-code', 'saas', 'ai', 'product', 'b2b', 'technology']);
+
 /**
  * Rank portfolio items for a job by tag/keyword overlap. Returns at most `limit`
  * items that actually match; never pads with irrelevant links.
@@ -79,7 +81,7 @@ export const DEFAULT_PORTFOLIO: PortfolioItem[] = [
 export function matchPortfolio<T extends PortfolioItem>(items: T[], jobText: string, limit = 3): { item: T; score: number; matched: string[] }[] {
   const text = jobText.toLowerCase();
   const scored = items.map((item) => {
-    const matched = item.tags.filter((tag) => {
+    const matchedAll = item.tags.filter((tag) => {
       const t = tag.toLowerCase();
       return t.length > 2 && new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i').test(text);
     });
@@ -88,7 +90,11 @@ export function matchPortfolio<T extends PortfolioItem>(items: T[], jobText: str
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 5);
     const descHits = descWords.filter((w) => text.includes(w)).length;
-    return { item, score: matched.length * 3 + descHits, matched };
+    // Tech-stack tags (next.js, react...) say nothing about the client's industry:
+    // they add a little weight but can never make a project "relevant" on their own.
+    const matched = matchedAll.filter((t) => !TECH_TAGS.has(t.toLowerCase()));
+    const techHits = matchedAll.length - matched.length;
+    return { item, score: matched.length * 3 + techHits + descHits, matched };
   });
-  return scored.filter((s) => s.score >= 3).sort((a, b) => b.score - a.score).slice(0, limit);
+  return scored.filter((s) => s.matched.length > 0 && s.score >= 3).sort((a, b) => b.score - a.score).slice(0, limit);
 }

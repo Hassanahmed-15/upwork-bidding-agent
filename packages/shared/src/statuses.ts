@@ -111,6 +111,14 @@ export const TASK_TYPES = [
 ] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
 
+/**
+ * Upwork's API & MCP Terms allow searches only as a specific, user-directed task, not
+ * scheduled or continuous monitoring. A search task must carry one of these triggers:
+ * 'manual' = dashboard "Run search now", 'cli' = `npm run agent -- search:now`.
+ */
+export const USER_DIRECTED_SEARCH_TRIGGERS = ['manual', 'cli'] as const;
+export const UPWORK_DATA_RETENTION_DAYS = 30;
+
 export const TASK_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
@@ -167,5 +175,6 @@ export const NOTIFICATION_EVENTS = [
   'qa_failed',
   'proposal_ready',
   'task_failed',
+  'search_reminder',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];

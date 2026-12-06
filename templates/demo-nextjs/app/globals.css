@@ -59,7 +59,6 @@ li,
 blockquote,
 dd {
   overflow-wrap: break-word;
-  hyphens: auto;
 }
 
 .brand-gradient {

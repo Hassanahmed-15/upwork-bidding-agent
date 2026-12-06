@@ -3,7 +3,8 @@
  *  - heartbeat every 30s with integration health (dashboard shows online/offline)
  *  - poll and run queued tasks one at a time (tasks wait in the cloud queue while offline)
  *  - keep preferences/schedules fresh; sync the launchd search calendar
- *  - backstop schedule check (catches runs missed while asleep, within a grace window)
+ *  - search reminders at your scheduled times (searches themselves are always user-directed)
+ *  - 30-day Upwork data retention purge
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, loadavg, totalmem, freemem } from 'node:os';
@@ -15,6 +16,7 @@ import { flushActivity } from './core/context';
 import { checkAll, checkOllama } from './core/integrations';
 import { syncSearchSchedule } from './core/launchd';
 import { errorMessage, logger, setRedactions } from './core/log';
+import { sendSearchReminder } from './core/reminders';
 import { runTask } from './core/tasks';
 import { Notifier } from './notify/telegram';
 
@@ -59,6 +61,7 @@ export async function runDaemon(): Promise<void> {
   let lastUpworkCheck = 0;
   let lastConfig = 0;
   let lastScheduleCheck = 0;
+  let lastPurge = 0;
   let notifier: Notifier | null = null;
 
   const shutdown = async (sig: string) => {
@@ -126,13 +129,12 @@ export async function runDaemon(): Promise<void> {
     for (const s of remote.schedules) {
       const due = isRunDue({ time_of_day: s.time_of_day, timezone: s.timezone, enabled: s.enabled }, s.last_run_at ? new Date(s.last_run_at) : null);
       if (!due) continue;
+      // Reminder only: Upwork's API & MCP Terms allow user-directed searches, not scheduled ones.
       try {
-        await api.enqueueTask({ type: 'search_jobs', payload: { schedule_id: s.id, trigger: 'schedule' }, dedupe_key: 'search_jobs', priority: 40 });
-        await api.scheduleRan(s.id);
+        await sendSearchReminder(api, notifier!, s, remote.preferences.dashboard_url || cfg.dashboardUrl);
         s.last_run_at = new Date().toISOString();
-        log.info(`Scheduled search queued for ${s.time_of_day} ${s.timezone}`);
       } catch (err) {
-        log.warn(`Could not queue scheduled search: ${errorMessage(err)}`);
+        log.warn(`Could not send search reminder: ${errorMessage(err)}`);
       }
     }
   };
@@ -154,6 +156,11 @@ export async function runDaemon(): Promise<void> {
     try {
       if (Date.now() - lastConfig > 2 * 60_000) await refreshConfig();
       if (Date.now() - lastScheduleCheck > 60_000) await checkSchedules();
+      if (Date.now() - lastPurge > 6 * 3600_000) {
+        lastPurge = Date.now();
+        // Upwork data retention: job content older than 30 days is redacted.
+        await api.purgeExpired().then((r) => log.info(`Retention purge: ${JSON.stringify(r)}`)).catch((err) => log.warn(`Retention purge failed: ${errorMessage(err)}`));
+      }
       await flushActivity({ api });
 
       const task = await api.claimTask(cfg.agentId, Math.max(15 * 60, remote!.preferences.usage_limits.task_timeout_minutes * 60 + 300));

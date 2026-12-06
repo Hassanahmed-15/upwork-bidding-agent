@@ -25,7 +25,7 @@ export function ScheduleTab({ userId }: { userId: string }) {
     setAdding(false);
     if (error) return toast.error('Could not add schedule', error.message.includes('duplicate') ? 'That time already exists' : error);
     setTime('');
-    toast.success('Schedule added');
+    toast.success('Reminder added');
     void q.reload();
   }
 
@@ -45,12 +45,12 @@ export function ScheduleTab({ userId }: { userId: string }) {
   return (
     <div className="space-y-5">
       <Notice tone="info" icon={<CalendarClock className="size-4" />}>
-        The local agent syncs these times and registers them with macOS <code>launchd</code>, converted to your Mac&apos;s local time. If the Mac is asleep at a scheduled time, the search runs when it wakes (within 3 hours).
+        At these times you get a <strong>reminder</strong> (Telegram and dashboard) to search for jobs. Searches never run automatically: Upwork&apos;s API &amp; MCP Terms only allow searches you start yourself, so click <strong>Run search now</strong> on the Overview page. The local agent registers these times with macOS <code>launchd</code> in your Mac&apos;s local time; a reminder missed while the Mac was asleep is sent when it wakes (within 3 hours).
       </Notice>
       <ErrorBox error={q.error} />
       <Card>
         {!q.data?.length && !q.loading ? (
-          <EmptyState icon={<CalendarClock className="size-5" />} title="No scheduled searches" description="Add a time below. Searches can also be run manually from the Overview page." />
+          <EmptyState icon={<CalendarClock className="size-5" />} title="No search reminders" description="Add a time below to get a reminder. Searches run only when you click Run search now on the Overview page." />
         ) : (
           <ul className="divide-y divide-border">
             {(q.data ?? []).map((s) => {
@@ -73,7 +73,7 @@ export function ScheduleTab({ userId }: { userId: string }) {
                     <div className="text-fg">{s.timezone}</div>
                     <div className="text-xs text-muted">
                       Next: {next}
-                      {s.last_run_at && ` · last ran ${timeAgo(s.last_run_at)}`}
+                      {s.last_run_at && ` · last reminder ${timeAgo(s.last_run_at)}`}
                     </div>
                   </div>
                   <Switch checked={s.enabled} onChange={(v) => patch(s.id, { enabled: v })} label={s.enabled ? 'On' : 'Off'} />

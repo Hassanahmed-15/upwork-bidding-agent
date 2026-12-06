@@ -130,3 +130,18 @@ export function formatBudget(job: {
   if (job.job_type === 'fixed') return 'Fixed (budget not stated)';
   return 'Budget not stated';
 }
+
+/**
+ * Deterministic bid when the model gives none: the posted fixed budget, the top of
+ * the posted hourly range, or estimated hours x minimum rate. Null if nothing is known.
+ */
+export function fallbackBid(
+  job: { job_type: JobType | string; fixed_budget?: number | null; hourly_min?: number | null; hourly_max?: number | null },
+  estimatedHours: number | null,
+  minHourlyRate: number | null,
+): number | null {
+  if (job.job_type === 'fixed' && job.fixed_budget != null) return job.fixed_budget;
+  if (job.job_type === 'hourly') return job.hourly_max ?? job.hourly_min ?? minHourlyRate ?? null;
+  if (estimatedHours && minHourlyRate) return Math.round(estimatedHours * minHourlyRate);
+  return null;
+}

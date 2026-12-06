@@ -90,6 +90,8 @@ Hard rules (the build rejects code that breaks them):
 - Use Tailwind utility classes. Brand colours via CSS variables: bg-[var(--brand)], text-[var(--brand)], bg-[var(--accent)], text-[var(--brand-contrast)].
 - Fully responsive, accessible (labels, aria where needed, focus styles), realistic sample data in constants.
 - Must work with mock data entirely in the browser (no network).
+- Keep it compact: ONE component, at most ~250 lines. Declare ALL useState hooks at the top of the default-exported component. Do not define nested components that use the parent's state; if you split markup into helpers, pass every value they need as props.
+- Every variable and setter you use must be declared. Prefer simple types (string, number, boolean, string[]) and initialise state with concrete values instead of undefined.
 - Output ONLY the TypeScript/TSX code, no explanation.`,
 
   qa_reviewer: `You are a meticulous QA engineer reviewing an automatically built demo website against the client's requirements.

@@ -29,7 +29,7 @@ export function Navbar() {
     <header
       className={cx(
         'sticky top-0 z-40 transition-all duration-300',
-        scrolled ? 'border-b border-line bg-surface/85 backdrop-blur-lg' : 'bg-transparent',
+        scrolled ? 'border-b border-line bg-surface/90 shadow-sm backdrop-blur-lg' : 'bg-surface/75 backdrop-blur-md',
       )}
     >
       <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8" aria-label="Main">
@@ -37,18 +37,18 @@ export function Navbar() {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-sm font-bold text-brand-contrast shadow-sm">
             {site.brand.slice(0, 1)}
           </span>
-          <span className="text-lg tracking-tight" style={{ fontFamily: 'var(--font-heading-family)' }}>
+          <span className="whitespace-nowrap text-lg tracking-tight" style={{ fontFamily: 'var(--font-heading-family)' }}>
             {site.brand}
           </span>
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="hidden items-center gap-0.5 lg:flex">
           {site.nav.map((l) => (
             <Link
               key={l.href}
               href={href(l.href)}
               className={cx(
-                'rounded-full px-3.5 py-2 text-sm font-medium transition-colors',
+                'whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors',
                 isActive(l.href) ? 'text-brand' : 'text-muted hover:text-ink',
               )}
             >
@@ -67,7 +67,7 @@ export function Navbar() {
 
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-lg border border-line md:hidden"
+          className="grid h-10 w-10 place-items-center rounded-lg border border-line lg:hidden"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
@@ -77,7 +77,7 @@ export function Navbar() {
       </nav>
 
       {open && (
-        <div className="border-t border-line bg-surface px-5 pb-6 pt-2 md:hidden">
+        <div className="border-t border-line bg-surface px-5 pb-6 pt-2 lg:hidden">
           {site.nav.map((l) => (
             <Link key={l.href} href={href(l.href)} className="block rounded-lg px-3 py-3 text-base font-medium hover:bg-surface-2">
               {l.label}

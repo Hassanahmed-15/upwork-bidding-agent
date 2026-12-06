@@ -30,6 +30,12 @@ The workspace was empty (greenfield). Findings from the initial investigation:
 | Telegram | notifications | create a bot with @BotFather |
 | Pexels (optional) | better stock photos | free API key |
 
+## Upwork policy review (December 2026)
+- **Searches are user-directed only.** The scheduled times are reminders, enforced in the API (403) and in the agent. This follows API & MCP Terms §4.1 as reported, which allows only *specific, user-directed* tasks and no continuous monitoring, and the bots policy's warning against background polling.
+- **30-day retention.** MCP outputs and derived analyses are redacted after 30 days, the reported hard limit.
+- **Unchanged and compliant:** no auto-submission of proposals or Connects, no scraping, AI drafts are always reviewed and sent by you, no freelancer contact details in demos or proposals, personal use only.
+- Upwork's legal pages block automated fetching, so these rules were taken from search-indexed copies. Re-check [upwork.com/legal](https://www.upwork.com/legal) periodically.
+
 ## Known limitations (honest)
 - **Upwork job search depends on your account's MCP tools.** Upwork describes the server around hiring workflows: searching talent, posting and managing jobs. If no freelancer job-search tool is exposed, automatic discovery reports that clearly and you use **Import job**. Everything after import is identical.
 - **Demo quality is bounded by local model size.** A 9B model writes good copy and simple interactive components; complex widgets sometimes need repair or fall back to static blocks (this is logged). On a 32 GB+ Mac, set the *Website coder* role to `qwen3-coder:30b`.

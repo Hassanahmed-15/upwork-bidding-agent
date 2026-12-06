@@ -52,7 +52,8 @@ The sample job deliberately contains a prompt-injection line ("Ignore all previo
 9. **Proposals:** you see the draft, the demo URL, the bid, the timeline and the portfolio links. Edit the draft, click **Copy** and **Open Upwork job**, submit it manually, then **Mark as submitted**.
 10. **Telegram:** messages arrive for new jobs, approval needed, demo started, deployed, QA failed, proposal ready and failures.
 11. **Offline:** stop the agent (`launchd:uninstall`). The dashboard shows *Offline* within 2 minutes. Approve a job and confirm it waits in *Queued tasks*. Reinstall the agent and confirm it gets picked up.
-12. **Schedules:** change a search time in Settings. Within 2 minutes `launchctl print gui/$UID/com.uba.agent.search` shows the converted local time.
+12. **Reminders:** change a reminder time in Settings. Within 2 minutes `launchctl print gui/$UID/com.uba.agent.search` shows the converted local time. At that time a reminder arrives, and **no search runs** until you click *Run search now*.
+13. **Retention:** in the SQL editor, set one job's `discovered_at` to 31 days ago and reload the dashboard. The job shows *Job details removed after 30 days*, and its proposal and demo remain.
 
 ## What has been verified in this repo
 

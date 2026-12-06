@@ -95,6 +95,18 @@ export function readState(ws: string): WorkspaceState | null {
   }
 }
 
+/** "Services & Procedures" -> "Services", "Appointment Booking Widget" -> "Book Appointment"-style short labels. */
+export function navLabel(title: string): string {
+  const first = title.split(/\s*(?:&|\+|\||\/|-|–|:|\band\b)\s*/i)[0]!.trim() || title.trim();
+  const words = first.split(/\s+/).filter((w) => !/^(widget|page|section|our)$/i.test(w));
+  let label = '';
+  for (const w of words) {
+    if ((label + ' ' + w).trim().length > 20) break;
+    label = (label + ' ' + w).trim();
+  }
+  return label || words[0]?.slice(0, 20) || 'Page';
+}
+
 export function writeSiteFiles(ws: string, st: WorkspaceState) {
   const brand = usableBrand(st.plan.primary_color);
   const accent = st.plan.accent_color;
@@ -105,7 +117,7 @@ export function writeSiteFiles(ws: string, st: WorkspaceState) {
     theme: st.plan.theme,
     colors: { brand, brandContrast: contrastText(brand), accent, accentContrast: contrastText(accent) },
     fonts: pickFonts(st.plan),
-    nav: st.pages.map((p) => ({ label: p.path === '/' ? 'Home' : p.title.slice(0, 24), href: p.path })),
+    nav: st.pages.map((p) => ({ label: p.path === '/' ? 'Home' : navLabel(p.title), href: p.path })),
     cta: { label: st.meta.nav_cta_label || 'Get in touch', href: st.pages[0]?.sections.some((s) => s.id === 'contact') ? '/#contact' : '#contact' },
     contact: { email: 'hello@example.com', phone: '+1 (555) 010-0199', address: st.meta.address, hours: st.meta.hours },
     footer: { blurb: st.meta.footer_blurb, note: 'Concept demo prepared for your project. Content and images are illustrative.' },
@@ -196,6 +208,9 @@ export async function generateSite(
   // Sections whose component was dropped fall back to static rendering.
   for (const p of pages) for (const s of p.sections) if (s.custom_component && !components.includes(s.custom_component)) delete s.custom_component;
 
+  // Full-bleed image heroes only work with a real photo behind them.
+  const hasPhotos = images.some((i) => i.credit);
+  for (const p of pages) for (const sec of p.sections) if (sec.kind === 'hero' && sec.variant === 'image' && !hasPhotos) sec.variant = 'split';
   const state: WorkspaceState = { plan, pages, images, components, dropped: [...dropped], meta };
   writeSiteFiles(ws, state);
   return state;

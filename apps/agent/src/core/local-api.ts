@@ -196,6 +196,9 @@ export class LocalFileApi implements AgentApi {
     this.save();
     return { id: p.id, version: p.version };
   }
+  async purgeExpired() {
+    return { local: true };
+  }
   async notification(req: Parameters<AgentApi['notification']>[0]) {
     log.info(`[notification:${req.channel}] ${req.title}`);
   }

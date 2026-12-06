@@ -72,7 +72,7 @@ Make it feel like a real product feature with realistic sample data, clear state
   const user = feedback
     ? `${brief}\n\nYour previous code failed to compile or validate:\n${feedback.errors.slice(0, 3000)}\n\nPrevious code:\n${feedback.previousCode.slice(0, 12000)}\n\nReturn the full corrected component.`
     : brief;
-  const { text, usage } = await ctx.llm.text({ ...llmOpts(ctx, 'website_coder'), system: PROMPTS.website_coder, user, temperature: 0.4, maxTokens: 7000 });
+  const { text, usage } = await ctx.llm.text({ ...llmOpts(ctx, 'website_coder'), system: PROMPTS.website_coder, user, temperature: 0.4, maxTokens: 4500 });
   run.addUsage(usage);
   return validateComponent(text);
 }

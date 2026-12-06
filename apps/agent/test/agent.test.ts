@@ -157,7 +157,7 @@ describe('demo plan normalisation', () => {
         { path: '/about-us', title: 'Dup', sections: [] },
         { path: '/a', title: 'A', sections: [] },
       ],
-      interactions: [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
+      interactions: [{ name: 'a' }, { name: 'b' }],
       primary_color: 'not-a-colour',
     });
     const n = normalisePlan(plan);
@@ -180,6 +180,27 @@ describe('proposal guarantees', () => {
     expect(r.text).not.toContain('random-site.com');
     expect(r.text).not.toMatch(/—/);
     expect(r.text).toContain('https://tomtom-eats.vercel.app');
+  });
+});
+
+describe('proposal honesty', () => {
+  it('removes demo claims when no demo exists (never passes off a portfolio link as a demo)', () => {
+    const r = finaliseProposal('I built a modern demo for you at https://raeha-demo.vercel.app/ to show my approach. Your clinic needs booking.\nWhat booking system do you use?', {
+      demoUrl: null,
+      allowedUrls: ['https://raeha-demo.vercel.app/'],
+      portfolio: [{ title: 'Raeha', url: 'https://raeha-demo.vercel.app/' }],
+    });
+    expect(r.text).not.toMatch(/built a modern demo/i);
+    expect(r.fixes).toContain('Removed a claim about a demo that does not exist');
+  });
+  it('keeps the closing question last when adding portfolio links', () => {
+    const r = finaliseProposal('I can build your clinic site in two weeks. What booking tool do you use?', {
+      demoUrl: null,
+      allowedUrls: [],
+      portfolio: [{ title: 'TomTom', url: 'https://tomtom-eats.vercel.app/' }],
+    });
+    expect(r.text.trim().endsWith('What booking tool do you use?')).toBe(true);
+    expect(r.text).toContain('https://tomtom-eats.vercel.app/');
   });
 });
 

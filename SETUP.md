@@ -16,7 +16,7 @@ npm test            # shared + agent + API + database tests (no accounts needed)
 
 1. Create a free project at <https://supabase.com/dashboard>.
 2. **Apply the migrations.** Choose one option:
-   - **SQL Editor:** open each file in `supabase/migrations/` in name order (`…0001_schema.sql` through `…0005_storage.sql`), paste it and click **Run**.
+   - **SQL Editor:** open each file in `supabase/migrations/` in name order (`…0001_schema.sql` through `…0006_compliance.sql`), paste it and click **Run**.
    - **CLI:**
      ```bash
      npx supabase login
@@ -24,7 +24,7 @@ npm test            # shared + agent + API + database tests (no accounts needed)
      npx supabase link --project-ref <your-project-ref>
      npx supabase db push
      ```
-3. **Create your user.** Go to **Authentication → Users → Add user**, enter an email and password, and tick *Auto confirm*. A trigger creates your preferences and the default 09:00, 14:00 and 21:00 Asia/Karachi schedules.
+3. **Create your user.** Go to **Authentication → Users → Add user**, enter an email and password, and tick *Auto confirm*. A trigger creates your preferences and the default 09:00, 14:00 and 21:00 Asia/Karachi search *reminders*.
 4. **Lock sign-ups.** Under **Authentication → Sign In / Providers**, turn off *Allow new users to sign up*. This is a single-user tool.
 5. **Set the URLs.** Under **Authentication → URL Configuration**:
    - Set **Site URL** to your dashboard URL (step 2), for example `https://upwork-bidding-dashboard.pages.dev`.
@@ -132,8 +132,8 @@ npm run agent -- launchd:install     # starts now, at every login, restarts on c
 npm run agent -- launchd:status
 tail -f ~/Library/Logs/uba-agent/agent.log
 ```
-- The daemon writes a second job, `com.uba.agent.search`, from your dashboard schedule. Times are converted from Asia/Karachi to the Mac's local zone, and searches missed while the Mac slept run on wake.
-- While the Mac is off, approvals and searches queue in the cloud and run when it reconnects. The dashboard shows the agent as offline once heartbeats stop for 2 minutes.
+- The daemon writes a second job, `com.uba.agent.search`, from your dashboard reminder times (converted from Asia/Karachi to the Mac's local zone). At those times you get a **reminder**; searches only run when you click *Run search now* or run `npm run agent -- search:now`, because Upwork's API & MCP Terms only allow user-directed searches.
+- While the Mac is off, approvals and searches you start queue in the cloud and run when it reconnects. The dashboard shows the agent as offline once heartbeats stop for 2 minutes.
 - To stop everything: `npm run agent -- launchd:uninstall`.
 
 ### Optional

@@ -2,6 +2,7 @@
  * Job Discovery agent: scheduled/manual searches through the official Upwork MCP
  * server, and enrichment of manually imported jobs.
  */
+import { USER_DIRECTED_SEARCH_TRIGGERS } from '@uba/shared';
 import { activity, dashboardLink, withRun, type AgentContext } from '../core/context';
 import { errorMessage, logger } from '../core/log';
 import { discoverJobs, fetchJobDetails } from '../upwork/discovery';
@@ -11,7 +12,12 @@ import { analyseJob } from './analyst';
 const log = logger('search');
 
 export async function searchJobs(ctx: AgentContext, payload: { schedule_id?: string; trigger?: string }, taskId?: string): Promise<Record<string, unknown>> {
-  return withRun(ctx, 'job_discovery', { taskId, input: `trigger: ${payload.trigger ?? 'schedule'}` }, async (run) => {
+  if (!(USER_DIRECTED_SEARCH_TRIGGERS as readonly string[]).includes(String(payload.trigger))) {
+    const msg = 'Skipped: Upwork searches only run when you start them (Upwork API & MCP Terms). Use "Run search now".';
+    await activity(ctx, 'warn', 'search_refused', msg);
+    return { skipped: true, reason: msg };
+  }
+  return withRun(ctx, 'job_discovery', { taskId, input: `trigger: ${payload.trigger}` }, async (run) => {
     const session = new UpworkSession(ctx.cfg);
     try {
       await session.connect();

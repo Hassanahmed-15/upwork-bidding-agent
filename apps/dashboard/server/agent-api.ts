@@ -38,6 +38,7 @@ import {
   UpsertDemoRequestSchema,
   UpsertGithubRepoRequestSchema,
   UpsertJobsRequestSchema,
+  USER_DIRECTED_SEARCH_TRIGGERS,
 } from '@uba/shared';
 
 export interface AgentApiEnv {
@@ -203,6 +204,12 @@ export function createAgentApi(dbFactory: DbFactory) {
     return c.json(data);
   });
 
+  // Upwork data retention (30 days). Also runs daily via pg_cron and on dashboard load.
+  app.post('/agent/maintenance/purge', async (c) => {
+    const data = check(await c.var.db.rpc('purge_expired_upwork_data', { p_user: c.var.userId, p_days: 30 }), 'purge');
+    return c.json(data);
+  });
+
   // ---- Task queue --------------------------------------------------------
   app.post('/agent/tasks/claim', async (c) => {
     const req = await body(c, ClaimTaskRequestSchema);
@@ -217,6 +224,9 @@ export function createAgentApi(dbFactory: DbFactory) {
   app.post('/agent/tasks', async (c) => {
     const req = await body(c, EnqueueTaskRequestSchema);
     if (req.type === 'build_demo') throw new ApiError(403, 'Demo builds can only be queued by approving a job in the dashboard');
+    if (req.type === 'search_jobs' && !(USER_DIRECTED_SEARCH_TRIGGERS as readonly string[]).includes(String(req.payload.trigger))) {
+      throw new ApiError(403, 'Upwork searches must be user-directed (Upwork API & MCP Terms): use Run search now or `search:now`');
+    }
     if (req.job_id) await ownRow(c, 'jobs', req.job_id);
     const id = check(
       await c.var.db.rpc('enqueue_task', {

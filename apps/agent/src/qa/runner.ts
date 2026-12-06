@@ -180,13 +180,28 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
           }
         }
 
+        // Screenshot the pristine page first: interaction tests below click, submit and navigate.
+        if (opts.screenshots !== false && (vpName !== 'tablet' || path === '/')) {
+          const data = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 70 });
+          const safe = path === '/' ? 'home' : path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+          report.screenshots.push({ pagePath: path, viewport: vpName, filename: `${safe}-${vpName}.jpg`, data, ...VIEWPORTS[vpName] });
+        }
+
+        // Each interaction test is isolated so one failure can't abort the whole QA run.
+        const guarded = async (name: string, fn: () => Promise<void>) => {
+          try {
+            await fn();
+          } catch (err) {
+            report.failed.push(item(`${name} could not complete`, path, vpName, (err as Error).message.split('\n')[0]));
+          }
+        };
         if (vpName === 'desktop') {
           for (const l of await collectInternalLinks(page, base)) discovered.add(l);
-          await testButtonsAndComponents(page, path, report);
-          await testForms(page, path, report);
+          await guarded('Button test', () => testButtonsAndComponents(page, path, report));
+          await guarded('Form test', () => testForms(page, path, report));
         }
-        if (vpName === 'mobile' && path === '/') await testMobileMenu(page, path, report);
-        if (vpName === 'desktop' && path === '/') await testNavigation(page, base, path, opts.pagePaths, report);
+        if (vpName === 'mobile' && path === '/') await guarded('Mobile menu test', () => testMobileMenu(page, path, report));
+        if (vpName === 'desktop' && path === '/') await guarded('Navigation test', () => testNavigation(page, base, path, opts.pagePaths, report));
 
         for (const e of pageErrors) {
           report.failed.push(item(`Uncaught error: ${e}`, path, vpName));
@@ -194,12 +209,6 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
           report.hints.push({ pagePath: path, kind: comp ? 'component_error' : 'page_error', component: comp, detail: e });
         }
 
-        if (opts.screenshots !== false && (vpName !== 'tablet' || path === '/')) {
-          await page.evaluate(() => window.scrollTo(0, 0));
-          const data = await page.screenshot({ fullPage: true, type: 'jpeg', quality: 70 });
-          const safe = path === '/' ? 'home' : path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
-          report.screenshots.push({ pagePath: path, viewport: vpName, filename: `${safe}-${vpName}.jpg`, data, ...VIEWPORTS[vpName] });
-        }
         await page.close();
       }
       await context.close();
@@ -309,11 +318,14 @@ async function testButtonsAndComponents(page: Page, path: string, report: QaRepo
 const SAMPLE: Record<string, string> = { email: 'qa.tester@example.com', tel: '+1 555 010 0100', number: '2', date: '2030-06-15', time: '10:30', text: 'QA Tester', textarea: 'This is an automated QA test message.' };
 
 async function testForms(page: Page, path: string, report: QaReport) {
-  const forms = page.locator('main form');
-  const n = await forms.count();
-  for (let i = 0; i < n; i++) {
-    const form = forms.nth(i);
-    const label = (await form.getAttribute('aria-label')) ?? `Form ${i + 1}`;
+  // Forms replace themselves with a success message after submit, so indexes shift:
+  // collect stable identities first, then locate each form by its label.
+  const labels = await page.locator('main form').evaluateAll((fs) => fs.map((f, i) => f.getAttribute('aria-label') || `__index_${i}`));
+  page.setDefaultTimeout(5000);
+  for (const [i, raw] of labels.entries()) {
+    const label = raw.startsWith('__index_') ? `Form ${i + 1}` : raw;
+    const form = raw.startsWith('__index_') ? page.locator('main form').nth(Number(raw.slice(8))) : page.locator(`main form[aria-label="${raw.replace(/"/g, '\\"')}"]`).first();
+    if (!(await form.count())) continue;
     try {
       await form.scrollIntoViewIfNeeded();
       // Empty submit should show validation, not succeed.

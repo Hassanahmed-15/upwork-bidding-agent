@@ -121,6 +121,16 @@ describe('agent API', () => {
     expect(q.status).toBe(403);
   });
 
+  it('refuses searches that were not started by the user (Upwork API & MCP Terms)', async () => {
+    const { req } = await setup();
+    const timer = await req('/agent/tasks', { method: 'POST', body: JSON.stringify({ type: 'search_jobs', payload: { trigger: 'schedule' } }) });
+    expect(timer.status).toBe(403);
+    const none = await req('/agent/tasks', { method: 'POST', body: JSON.stringify({ type: 'search_jobs' }) });
+    expect(none.status).toBe(403);
+    const cli = await req('/agent/tasks', { method: 'POST', body: JSON.stringify({ type: 'search_jobs', payload: { trigger: 'cli' } }) });
+    expect(cli.status).toBe(200);
+  });
+
   it('passes valid transitions through the transition_job RPC as the agent actor', async () => {
     const { req, calls } = await setup();
     const res = await req(`/agent/jobs/${JOB}/transition`, { method: 'POST', body: JSON.stringify({ to: 'ANALYSING', reason: 'start' }) });
