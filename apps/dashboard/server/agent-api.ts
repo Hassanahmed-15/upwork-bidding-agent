@@ -135,7 +135,18 @@ export function createAgentApi(dbFactory: DbFactory) {
     const db = dbFactory(c.env);
     const limit = Number(c.env.AGENT_RATE_LIMIT_PER_MINUTE ?? '240') || 240;
     const { data, error } = await db.rpc('agent_authenticate', { p_token_hash: await sha256Hex(m[1]!), p_limit_per_minute: limit });
-    if (error) throw new ApiError(500, 'Authentication backend error');
+    if (error) {
+      // Log and surface only the error code/hint (never keys) so misconfiguration is diagnosable.
+      console.error('agent_authenticate failed', error.code, error.message);
+      const hint = /Invalid API key|JWT|apikey/i.test(error.message)
+        ? 'the Supabase key secret is invalid (check SUPABASE_SERVICE_ROLE_KEY)'
+        : error.code === '42501'
+          ? 'permission denied: SUPABASE_SERVICE_ROLE_KEY looks like the anon/publishable key, not the service_role/secret key'
+          : error.code === 'PGRST202'
+            ? 'agent_authenticate() not found: run the Supabase migrations'
+            : `database error ${error.code ?? ''}`.trim();
+      throw new ApiError(500, `Authentication backend error: ${hint}`);
+    }
     const row = (Array.isArray(data) ? data[0] : data) as { user_id: string; token_id: string; allowed: boolean } | undefined;
     if (!row) throw new ApiError(401, 'Invalid or revoked agent token');
     if (!row.allowed) {
