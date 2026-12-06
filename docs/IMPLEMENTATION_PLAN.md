@@ -43,6 +43,13 @@ The workspace was empty (greenfield). Findings from the initial investigation:
 - **Unchanged and compliant:** no auto-submission of proposals or Connects, no scraping, AI drafts are always reviewed and sent by you, no freelancer contact details in demos or proposals, personal use only.
 - Verified against the official *Upwork API & MCP Terms of Use* PDF (downloaded December 2026). Re-check [upwork.com/legal](https://www.upwork.com/legal) when Upwork announces updates (§1.3).
 
+### Upwork Support response (ticket #55978502, December 2026)
+Support confirmed that MCP supports *"freelancer job searches, filtering or summarizing results using customer-provided criteria, and proposal drafting with the customer's review and explicit confirmation before submission."* That covers this tool's core features: searches you start, filtering and briefs based on your criteria, and drafts you submit yourself. Support stated it cannot interpret the API & MCP Terms or approve individual workflows, so local AI processing, retention periods, AI labelling and concept demos were neither confirmed nor rejected. They were designed against the Terms text above.
+
+Support also noted:
+- MCP authorization has **no read-only scopes**. The stored OAuth token therefore carries write permissions, even though this tool's allowlist never uses them. Keep it in the Keychain, keep Upwork's per-tool write confirmation on "always ask", and run `upwork:logout` when the tool isn't in use.
+- Custom clients aren't guaranteed, and whitelisting or custom callback URLs aren't supported. This client uses standard dynamic registration with a loopback callback and needs neither. If MCP access ever stops working, **Import job** still works.
+
 ## Known limitations (honest)
 - **Upwork job search depends on your account's MCP tools.** Upwork describes the server around hiring workflows: searching talent, posting and managing jobs. If no freelancer job-search tool is exposed, automatic discovery reports that clearly and you use **Import job**. Everything after import is identical.
 - **Demo quality is bounded by local model size.** A 9B model writes good copy and simple interactive components; complex widgets sometimes need repair or fall back to static blocks (this is logged). On a 32 GB+ Mac, set the *Website coder* role to `qwen3-coder:30b`.
