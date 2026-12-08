@@ -88,7 +88,7 @@ export function PreferencesTab() {
         <NumberField label="Maximum proposals already sent" value={p.max_proposals} onChange={(v) => set('max_proposals', v == null ? null : Math.round(v))} step="1" />
         <NumberField label="Maximum job age (hours)" value={p.max_job_age_hours} onChange={(v) => set('max_job_age_hours', v == null ? null : Math.round(v))} step="1" />
         <Field label="Countries to exclude" className="sm:col-span-2">
-          <TagInput value={p.excluded_countries} onChange={(v) => set('excluded_countries', v)} placeholder="Country name as shown on Upwork" />
+          <TagInput value={p.excluded_countries} onChange={(v) => set('excluded_countries', v)} placeholder="e.g. India, Pakistan (names or codes like IN, PK)" />
         </Field>
         <div className="space-y-3 sm:col-span-2">
           <div>
@@ -111,6 +111,7 @@ export function PreferencesTab() {
             <p className="mt-1 text-xs text-muted">None selected means any level.</p>
           </div>
           <Switch checked={p.require_payment_verified} onChange={(v) => set('require_payment_verified', v)} label="Require payment-verified clients" />
+          <Switch checked={p.exclude_if_interviewing} onChange={(v) => set('exclude_if_interviewing', v)} label="Hide jobs where the client is already interviewing someone" />
         </div>
       </Section>
 

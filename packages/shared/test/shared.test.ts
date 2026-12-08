@@ -113,6 +113,25 @@ describe('preference filters', () => {
     const r2 = applyPreferenceFilters({ ...baseJob, title: 'Happy clinic', description: 'appointments' }, { ...prefs, exclude_keywords: ['app'] });
     expect(r2.violations).toHaveLength(0);
   });
+
+  it('excludes client countries by name or ISO code', () => {
+    const p2 = { ...prefs, excluded_countries: ['India', 'Pakistan'] };
+    expect(applyPreferenceFilters({ ...baseJob, client: { country: 'India' } }, p2).excluded).toBe(true);
+    expect(applyPreferenceFilters({ ...baseJob, client: { country: 'PK' } }, p2).excluded).toBe(true);
+    expect(applyPreferenceFilters({ ...baseJob, client: { country: 'pakistan ' } }, p2).excluded).toBe(true);
+    expect(applyPreferenceFilters({ ...baseJob, client: { country: 'Germany' } }, p2).excluded).toBe(false);
+  });
+
+  it('hides jobs where the client is already interviewing', () => {
+    const r = applyPreferenceFilters({ ...baseJob, interviewing_count: 2 }, prefs);
+    expect(r.excluded).toBe(true);
+    expect(r.violations.join(' ')).toMatch(/interviewing 2 freelancers/);
+    expect(applyPreferenceFilters({ ...baseJob, interviewing_count: 0 }, prefs).excluded).toBe(false);
+    const unknown = applyPreferenceFilters({ ...baseJob, interviewing_count: null }, prefs);
+    expect(unknown.excluded).toBe(false);
+    expect(unknown.unknowns).toContain('Interview count not available');
+    expect(applyPreferenceFilters({ ...baseJob, interviewing_count: 2 }, { ...prefs, exclude_if_interviewing: false }).excluded).toBe(false);
+  });
 });
 
 describe('schedule', () => {

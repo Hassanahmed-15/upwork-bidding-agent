@@ -21,10 +21,32 @@ type JobLike = Pick<
   | 'experience_level'
   | 'client'
   | 'proposals_min'
+  | 'interviewing_count'
   | 'posted_at'
   | 'skills'
   | 'category'
 >;
+
+let regionNames: Intl.DisplayNames | null = null;
+try {
+  regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+} catch {
+  regionNames = null;
+}
+
+/** Lower-case country name; ISO codes like "IN" / "PK" become "india" / "pakistan". */
+export function canonicalCountry(value: string): string {
+  const t = value.trim();
+  if (/^[A-Za-z]{2}$/.test(t) && regionNames) {
+    try {
+      const name = regionNames.of(t.toUpperCase());
+      if (name) return name.toLowerCase();
+    } catch {
+      /* not a region code */
+    }
+  }
+  return t.toLowerCase().replace(/\s+/g, ' ');
+}
 
 function containsTerm(haystack: string, term: string): boolean {
   const t = term.trim().toLowerCase();
@@ -60,7 +82,7 @@ export function applyPreferenceFilters(job: JobLike, prefs: Preferences, now: Da
   const country = job.client?.country?.trim();
   if (prefs.excluded_countries.length) {
     if (!country) unknowns.push('Client country not available');
-    else if (prefs.excluded_countries.some((c) => c.trim().toLowerCase() === country.toLowerCase())) {
+    else if (prefs.excluded_countries.some((c) => canonicalCountry(c) === canonicalCountry(country))) {
       violations.push(`Client country "${country}" is excluded`);
     }
   }
@@ -111,6 +133,13 @@ export function applyPreferenceFilters(job: JobLike, prefs: Preferences, now: Da
     if (job.proposals_min == null) unknowns.push('Proposal count not available');
     else if (job.proposals_min > prefs.max_proposals) {
       violations.push(`At least ${job.proposals_min} proposals already, maximum is ${prefs.max_proposals}`);
+    }
+  }
+
+  if (prefs.exclude_if_interviewing) {
+    if (job.interviewing_count == null) unknowns.push('Interview count not available');
+    else if (job.interviewing_count > 0) {
+      violations.push(`Client is already interviewing ${job.interviewing_count} freelancer${job.interviewing_count === 1 ? '' : 's'}`);
     }
   }
 

@@ -86,6 +86,8 @@ export const PreferencesSchema = z
     require_payment_verified: z.boolean().default(false),
     excluded_countries: stringList(250),
     max_proposals: z.number().int().min(0).nullable().default(null),
+    /** Hide jobs where the client is already interviewing at least one freelancer. */
+    exclude_if_interviewing: z.boolean().default(true),
     experience_levels: z.array(z.enum(['entry', 'intermediate', 'expert'])).default([]),
     max_job_age_hours: z.number().int().min(1).max(24 * 60).nullable().default(72),
     website_types: stringList(),
