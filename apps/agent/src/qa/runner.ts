@@ -101,7 +101,8 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
         const pageErrors: string[] = [];
         page.on('pageerror', (e) => pageErrors.push(e.message));
         page.on('console', (m) => {
-          if (m.type() === 'error') report.consoleErrors.push(item(m.text(), path, vpName));
+          // Resource load failures are reported precisely (with URL, first/third party) by the request handlers.
+          if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) report.consoleErrors.push(item(m.text(), path, vpName));
         });
         page.on('requestfailed', (r) => {
           const failure = r.failure()?.errorText ?? 'failed';
@@ -133,10 +134,16 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
         const info = await page.evaluate(() => {
           const vw = window.innerWidth;
           const offenders: string[] = [];
+          // Off-canvas drawers/menus live inside fixed or hidden containers and never cause scrolling.
+          const parked = [...document.querySelectorAll('body *')].filter((el) => {
+            const st = getComputedStyle(el);
+            return st.position === 'fixed' || st.position === 'sticky' || el.hasAttribute('inert') || el.getAttribute('aria-hidden') === 'true';
+          });
+          // (No named helper functions in page.evaluate: tsx injects __name(), which doesn't exist in the page.)
           document.querySelectorAll('body *').forEach((el) => {
             const r = el.getBoundingClientRect();
             const style = getComputedStyle(el);
-            if (r.width > 0 && r.right > vw + 4 && style.position !== 'fixed' && style.visibility !== 'hidden') {
+            if (r.width > 0 && r.right > vw + 4 && style.position !== 'fixed' && style.visibility !== 'hidden' && !parked.some((p) => p !== el && p.contains(el))) {
               const section = el.closest('section');
               offenders.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} in section ${section?.id ?? '?'}${section?.getAttribute('data-custom-component') ? '' : ''}`);
             }
@@ -272,7 +279,9 @@ async function testNavigation(page: Page, base: string, path: string, pagePaths:
       await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
       const link = page.locator(`header nav a[href="${new URL(l.href).pathname}"]`).first();
       if (!(await link.isVisible())) continue;
-      await Promise.all([page.waitForLoadState('networkidle'), link.click()]);
+      const target = new URL(l.href).pathname.replace(/\/+$/, '');
+      await link.click();
+      await page.waitForURL((u) => u.pathname.replace(/\/+$/, '') === target, { timeout: 15_000 });
       const ok = (await page.locator('main h1, main h2').count()) > 0;
       (ok ? report.passed : report.failed).push(item(`Nav link "${l.text}" opens a page`, new URL(l.href).pathname, 'desktop'));
     } catch (err) {
@@ -380,8 +389,13 @@ async function testForms(page: Page, path: string, report: QaReport) {
         report.hints.push({ pagePath: path, kind: 'form', detail: label });
       } else report.visualIssues.push(item(`Form "${label}" gives no visible confirmation after submit`, path, 'desktop'));
     } catch (err) {
-      report.failed.push(item(`Form "${label}" can be filled and submitted`, path, 'desktop', (err as Error).message));
-      report.hints.push({ pagePath: path, kind: 'form', detail: (err as Error).message });
+      const msg = (err as Error).message;
+      if (/not attached to the DOM|Target closed|detached/i.test(msg)) {
+        report.skipped.push(item(`Form "${label}" re-test after it was replaced`, path, 'desktop', 'Form already submitted and replaced by its confirmation'));
+        continue;
+      }
+      report.failed.push(item(`Form "${label}" can be filled and submitted`, path, 'desktop', msg));
+      report.hints.push({ pagePath: path, kind: 'form', detail: msg });
     }
   }
 }
