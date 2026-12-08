@@ -7,7 +7,7 @@
 import { applyPreferenceFilters, type NormalizedJob, type Preferences } from '@uba/shared';
 import { logger } from '../core/log';
 import { UpworkLimitError } from '../core/usage-guard';
-import type { McpToolInfo, UpworkSession } from './mcp';
+import { isReadOnlyTool, type McpToolInfo, type UpworkSession } from './mcp';
 import { extractJobsFromToolResult, findInToolResult, normaliseUpworkJob } from './normalize';
 
 const log = logger('discovery');
@@ -68,6 +68,11 @@ function findKey(props: Record<string, JsonSchema>, candidates: string[]): strin
     if (hit) return hit;
   }
   return null;
+}
+
+/** Upwork's job tool (find_jobs) offering this action: never a freelancer/talent tool. */
+export function jobToolWithAction(tools: McpToolInfo[], action: string): McpToolInfo | undefined {
+  return rankSearchTools(tools).find((t) => isReadOnlyTool(t.name) && actionParams(t, action));
 }
 
 /** Score tools by how likely they search job postings visible to a freelancer. */
@@ -142,7 +147,7 @@ export interface DiscoveryResult {
 
 export async function discoverJobs(session: UpworkSession, prefs: Preferences): Promise<DiscoveryResult> {
   let result: DiscoveryResult;
-  const smart = prefs.search_mode !== 'keywords' ? session.tools.find((t) => actionParams(t, 'smart_search')) : undefined;
+  const smart = prefs.search_mode !== 'keywords' ? jobToolWithAction(session.tools, 'smart_search') : undefined;
   if (smart) result = await discoverRecommended(session, smart, prefs);
   else {
     result = await discoverByKeywords(session, prefs);
@@ -219,7 +224,7 @@ export function mergeJobDetails(base: NormalizedJob, details: NormalizedJob): No
 export const MAX_CONFIRMED_PER_SEARCH = 8;
 
 export async function keepJobsYouCanApplyTo(session: UpworkSession, jobs: NormalizedJob[], prefs: Preferences, target = MAX_CONFIRMED_PER_SEARCH): Promise<{ jobs: NormalizedJob[]; notEligible: number; errors: string[] }> {
-  const finder = session.tools.find((t) => actionParams(t, 'get') && actionParams(t, 'search'));
+  const finder = jobToolWithAction(session.tools, 'get');
   const orgUid = finder ? await talentOrgUid(session) : null;
   if (!finder || !orgUid) return { jobs, notEligible: 0, errors: [] };
   const out: NormalizedJob[] = [];
@@ -330,7 +335,7 @@ export async function talentOrgUid(session: UpworkSession): Promise<string | nul
 
 /** Try to fetch one job's details by id/URL if the account has such a tool. */
 export async function fetchJobDetails(session: UpworkSession, idOrUrl: string): Promise<NormalizedJob | null> {
-  const finder = session.tools.find((t) => actionParams(t, 'get') && actionParams(t, 'search'));
+  const finder = jobToolWithAction(session.tools, 'get');
   if (finder) {
     const orgUid = await talentOrgUid(session);
     if (!orgUid) return null;

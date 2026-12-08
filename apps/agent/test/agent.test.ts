@@ -449,10 +449,12 @@ describe('Best Matches discovery', () => {
 
   it('uses Upwork recommendations and keeps only jobs you can apply to', async () => {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const freelancersTool = { ...findJobsTool, name: 'upwork__find_freelancers', description: 'Search freelancers / talent profiles, get one, or smart_search for talent.' };
     const session = {
-      tools: [findJobsTool, { name: 'upwork__list_accounts', description: 'accounts', inputSchema: { type: 'object' } }],
+      tools: [freelancersTool, findJobsTool, { name: 'upwork__list_accounts', description: 'accounts', inputSchema: { type: 'object' } }],
       async callTool(name: string, args: Record<string, unknown>) {
         calls.push({ name, args });
+        if (name === 'upwork__find_freelancers') throw new Error('wrong tool');
         if (name === 'upwork__list_accounts') return text({ accounts: [{ org_uid: 'org1', role: 'TALENT' }] });
         if (args.action === 'smart_search') return text({ jobs: [row('1'), row('2'), row('3', 'India'), row('4'), row('5', 'Canada', 2)] });
         const id = (args.params as { id: string }).id;
