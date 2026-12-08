@@ -73,6 +73,15 @@ const stringList = (max = 100) => z.array(z.string().trim().min(1).max(200)).max
 
 export const PreferencesSchema = z
   .object({
+    /**
+     * Where jobs come from when you run a search:
+     *  best_match  - Upwork's own "Best Matches" feed for your profile (Upwork ranks it, not us)
+     *  most_recent - Upwork's "Most Recent" feed matched to your profile
+     *  keywords    - your keywords below
+     */
+    search_mode: z.enum(['best_match', 'most_recent', 'keywords']).default('best_match'),
+    /** Open each result on Upwork and drop jobs you can't apply to or already applied to. */
+    only_jobs_i_can_apply: z.boolean().default(true),
     search_keywords: stringList(),
     exclude_keywords: stringList(),
     skills: stringList(),

@@ -50,7 +50,7 @@ export async function searchJobs(ctx: AgentContext, payload: { schedule_id?: str
       // Only YOUR filters are applied (allowed by §5.9(a)); nothing is analysed, scored or
       // ranked automatically. You pick which jobs to analyse in the dashboard.
       const { hidden } = await applyUserFilters(ctx, created.map((r) => r.id));
-      const msg = `Search via ${result.toolUsed}: ${result.jobs.length} jobs found, ${created.length} new, ${hidden} hidden by your filters${result.errors.length ? `, ${result.errors.length} query errors` : ''}`;
+      const msg = `${result.note}: ${result.jobs.length} jobs found, ${created.length} new, ${hidden} hidden by your filters${result.notEligible ? `, ${result.notEligible} skipped (you can't apply or already applied)` : ''}${result.errors.length ? `, ${result.errors.length} errors` : ''}`;
       await activity(ctx, result.errors.length ? 'warn' : 'success', 'search_completed', msg, null, { errors: result.errors.slice(0, 10) });
       if (created.length) {
         await ctx.notifier.notify({

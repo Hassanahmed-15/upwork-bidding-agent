@@ -45,7 +45,20 @@ export function PreferencesTab() {
         </Notice>
       )}
 
-      <Section title="Search keywords" description="What the agent searches for through the Upwork MCP, and what it filters out.">
+      <Section title="Job source" description="Best Matches uses Upwork's own recommendations for your profile: the same feed as Find Work → Best Matches. Upwork does the matching; the agent never scores jobs.">
+        <Field label="Find jobs from" className="sm:col-span-2">
+          <Select value={p.search_mode} onChange={(e) => set('search_mode', e.target.value as Preferences['search_mode'])}>
+            <option value="best_match">Upwork Best Matches for my profile (recommended)</option>
+            <option value="most_recent">Upwork Most Recent, matched to my profile</option>
+            <option value="keywords">My keywords below</option>
+          </Select>
+        </Field>
+        <div className="sm:col-span-2">
+          <Switch checked={p.only_jobs_i_can_apply} onChange={(v) => set('only_jobs_i_can_apply', v)} label="Only show jobs I can apply to (opens each job on Upwork; skips ones you can't apply to or already applied to)" />
+        </div>
+      </Section>
+
+      <Section title="Search keywords" description="Used when the job source is “My keywords”, and for filtering out jobs.">
         <Field label="Keywords to search" className="sm:col-span-2">
           <TagInput value={p.search_keywords} onChange={(v) => set('search_keywords', v)} placeholder="landing page, Next.js…" />
         </Field>

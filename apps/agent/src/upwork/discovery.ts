@@ -4,10 +4,11 @@
  * and only call a tool whose input schema we can satisfy. If no job-search tool
  * exists, discovery reports that clearly and the manual import flow is used.
  */
-import type { NormalizedJob, Preferences } from '@uba/shared';
+import { applyPreferenceFilters, type NormalizedJob, type Preferences } from '@uba/shared';
 import { logger } from '../core/log';
+import { UpworkLimitError } from '../core/usage-guard';
 import type { McpToolInfo, UpworkSession } from './mcp';
-import { extractJobsFromToolResult, normaliseUpworkJob } from './normalize';
+import { extractJobsFromToolResult, findInToolResult, normaliseUpworkJob } from './normalize';
 
 const log = logger('discovery');
 
@@ -134,9 +135,136 @@ export interface DiscoveryResult {
   toolUsed: string | null;
   note: string;
   errors: string[];
+  /** Jobs left out because Upwork says you can't apply (or already applied). */
+  notEligible?: number;
+  source?: 'best_match' | 'most_recent' | 'keywords';
 }
 
 export async function discoverJobs(session: UpworkSession, prefs: Preferences): Promise<DiscoveryResult> {
+  let result: DiscoveryResult;
+  const smart = prefs.search_mode !== 'keywords' ? session.tools.find((t) => actionParams(t, 'smart_search')) : undefined;
+  if (smart) result = await discoverRecommended(session, smart, prefs);
+  else {
+    result = await discoverByKeywords(session, prefs);
+    if (prefs.search_mode !== 'keywords' && result.toolUsed) result.note += ' (Upwork recommendations unavailable for this account, used your keywords)';
+  }
+  if (prefs.only_jobs_i_can_apply && result.jobs.length) {
+    const checked = await keepJobsYouCanApplyTo(session, result.jobs, prefs);
+    result.jobs = checked.jobs;
+    result.notEligible = checked.notEligible;
+    result.errors.push(...checked.errors);
+  }
+  return result;
+}
+
+/**
+ * Upwork's own recommendations for YOUR profile (the "Best Matches" / "Most Recent" feeds
+ * behind Find Work). Upwork does the matching and ordering; the agent does not score or rank.
+ */
+async function discoverRecommended(session: UpworkSession, tool: McpToolInfo, prefs: Preferences): Promise<DiscoveryResult> {
+  const params = actionParams(tool, 'smart_search') ?? {};
+  const orgUid = await talentOrgUid(session);
+  if (!orgUid) return { jobs: [], toolUsed: null, note: 'Could not find your freelancer (TALENT) account via list_accounts.', errors: [] };
+  const mode = prefs.search_mode === 'most_recent' ? 'most_recent' : 'best_match';
+  const extra: Record<string, unknown> = { mode };
+  if ('verified_payment_only' in params && prefs.require_payment_verified) extra.verified_payment_only = true;
+  if (mode === 'most_recent' && 'days_posted' in params && prefs.max_job_age_hours != null) extra.days_posted = Math.max(1, Math.ceil(prefs.max_job_age_hours / 24));
+
+  const max = prefs.usage_limits.max_jobs_per_search;
+  const byKey = new Map<string, NormalizedJob>();
+  const errors: string[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 3 && byKey.size < max; page++) {
+    const args = { action: 'smart_search', org_uid: orgUid, params: { ...extra, limit: Math.min(10, max - byKey.size), ...(cursor ? { cursor } : {}) } };
+    try {
+      const res = await session.callTool(tool.name, args);
+      const raw = extractJobsFromToolResult(res);
+      for (const r of raw) {
+        const job = normaliseUpworkJob(r);
+        if (!job) continue;
+        const key = job.upwork_job_id ?? job.url ?? job.title;
+        if (!byKey.has(key)) byKey.set(key, job);
+        if (byKey.size >= max) break;
+      }
+      log.info(`Upwork ${mode} feed page ${page + 1}: ${raw.length} results`);
+      const next = findInToolResult(res, 'next_cursor') ?? findInToolResult(res, 'endCursor');
+      cursor = typeof next === 'string' && next ? next : undefined;
+      if (!cursor || !raw.length) break;
+    } catch (err) {
+      errors.push(`${mode}: ${(err as Error).message}`);
+      break;
+    }
+  }
+  const label = mode === 'best_match' ? 'Best Matches for your profile' : 'Most Recent for your profile';
+  return { jobs: [...byKey.values()], toolUsed: tool.name, note: `Upwork ${label}`, errors, source: mode };
+}
+
+/** Merge full job details over a search row without wiping known values with blanks. */
+export function mergeJobDetails(base: NormalizedJob, details: NormalizedJob): NormalizedJob {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(details)) {
+    if (['client', 'source_data', 'upwork_job_id', 'url', 'source'].includes(k)) continue;
+    if (v == null || v === '' || v === 'unknown' || (Array.isArray(v) && !v.length)) continue;
+    out[k] = v;
+  }
+  out.client = { ...base.client, ...details.client };
+  return out as NormalizedJob;
+}
+
+/**
+ * Open each job that passes your filters (Upwork's own "get") and keep only those Upwork says
+ * you can apply to and haven't applied to yet. Jobs failing your filters are kept as-is so
+ * they are archived with the reason. Stops checking after repeated errors (browse throttle).
+ */
+export const MAX_CONFIRMED_PER_SEARCH = 8;
+
+export async function keepJobsYouCanApplyTo(session: UpworkSession, jobs: NormalizedJob[], prefs: Preferences, target = MAX_CONFIRMED_PER_SEARCH): Promise<{ jobs: NormalizedJob[]; notEligible: number; errors: string[] }> {
+  const finder = session.tools.find((t) => actionParams(t, 'get') && actionParams(t, 'search'));
+  const orgUid = finder ? await talentOrgUid(session) : null;
+  if (!finder || !orgUid) return { jobs, notEligible: 0, errors: [] };
+  const out: NormalizedJob[] = [];
+  const errors: string[] = [];
+  let notEligible = 0;
+  let failures = 0;
+  let confirmed = 0;
+  for (const job of jobs) {
+    const id = job.upwork_job_id ?? job.url;
+    if (applyPreferenceFilters(job, prefs).excluded) {
+      out.push(job); // archived with the reason by the search agent
+      continue;
+    }
+    // Upwork lists its best fits first: stop once the top ones are confirmed.
+    if (confirmed >= target) continue;
+    if (!id || failures >= 2) {
+      out.push(job);
+      continue;
+    }
+    try {
+      const res = await session.callTool(finder.name, { action: 'get', org_uid: orgUid, params: { id } });
+      failures = 0;
+      const canApply = findInToolResult(res, 'can_apply');
+      const applied = findInToolResult(res, 'applied');
+      if (canApply === false || applied === true) {
+        notEligible++;
+        log.info(`Skipping "${job.title}": ${applied === true ? 'already applied' : "Upwork says you can't apply"}`);
+        continue;
+      }
+      const raw = extractJobsFromToolResult(res);
+      const details = raw.length ? normaliseUpworkJob(raw[0]!) : null;
+      const merged = details ? mergeJobDetails(job, details) : job;
+      out.push(merged);
+      if (!applyPreferenceFilters(merged, prefs).excluded) confirmed++;
+    } catch (err) {
+      if (err instanceof UpworkLimitError) failures = 2; // daily safety cap reached: stop checking
+      else failures++;
+      errors.push(`details for "${job.title.slice(0, 60)}": ${(err as Error).message}`);
+      out.push(job);
+    }
+  }
+  return { jobs: out, notEligible, errors };
+}
+
+async function discoverByKeywords(session: UpworkSession, prefs: Preferences): Promise<DiscoveryResult> {
   const { plan, reason } = planSearch(session.tools);
   if (!plan) return { jobs: [], toolUsed: null, note: reason, errors: [] };
 
@@ -180,7 +308,7 @@ export async function discoverJobs(session: UpworkSession, prefs: Preferences): 
       errors.push(`"${kw}": ${(err as Error).message}`);
     }
   }
-  return { jobs: [...byKey.values()], toolUsed: plan.tool.name, note: reason, errors };
+  return { jobs: [...byKey.values()], toolUsed: plan.tool.name, note: reason, errors, source: 'keywords' };
 }
 
 /** Your freelancer account id (role TALENT) from the read-only list_accounts tool. */

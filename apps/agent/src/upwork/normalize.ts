@@ -191,6 +191,43 @@ export function normaliseUpworkJob(o: Obj): NormalizedJob | null {
 }
 
 /** Find job-like objects anywhere in an MCP tool result (structuredContent or JSON text). */
+/** Parsed roots of an MCP tool result (structuredContent and JSON text blocks). */
+export function toolResultRoots(result: unknown): unknown[] {
+  const roots: unknown[] = [];
+  if (isObj(result)) {
+    if (result.structuredContent) roots.push(result.structuredContent);
+    if (Array.isArray(result.content)) {
+      for (const c of result.content) {
+        if (isObj(c) && c.type === 'text' && typeof c.text === 'string') {
+          try {
+            roots.push(JSON.parse(c.text));
+          } catch {
+            /* plain text */
+          }
+        }
+      }
+    }
+  }
+  return roots;
+}
+
+/** First value of `key` found anywhere in a tool result (breadth-first, bounded depth). */
+export function findInToolResult(result: unknown, key: string, maxDepth = 6): unknown {
+  let level: unknown[] = toolResultRoots(result);
+  for (let d = 0; d <= maxDepth && level.length; d++) {
+    const next: unknown[] = [];
+    for (const v of level) {
+      if (Array.isArray(v)) next.push(...v);
+      else if (isObj(v)) {
+        if (key in v && v[key] !== undefined && v[key] !== null) return v[key];
+        next.push(...Object.values(v));
+      }
+    }
+    level = next;
+  }
+  return undefined;
+}
+
 export function extractJobsFromToolResult(result: unknown): Obj[] {
   const roots: unknown[] = [];
   if (isObj(result)) {

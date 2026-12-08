@@ -12,7 +12,7 @@ import { contrastText, usableBrand } from '../src/demo/theme';
 import { classifyWranglerError } from '../src/deploy/cloudflare';
 import { redact, setRedactions } from '../src/core/log';
 import { sanitiseUntrusted, wrapUntrusted } from '../src/llm/prompts';
-import { planSearch, rankSearchTools } from '../src/upwork/discovery';
+import { discoverJobs, planSearch, rankSearchTools } from '../src/upwork/discovery';
 import { extractJobsFromToolResult, normaliseUpworkJob } from '../src/upwork/normalize';
 import { recommendModels } from '../src/core/models';
 import { DEFAULT_PREFERENCES as DEFAULT_PREFS_FOR_TEST, DemoPlanSchema, UsageLimitsSchema } from '@uba/shared';
@@ -420,5 +420,74 @@ describe('model recommendation', () => {
     expect(r.defaultModel).toBe('qwen3.5:9b');
     expect(r.coderModel).not.toMatch(/30b|glm-4\.7/);
     expect(recommendModels(32 * 1024 ** 3).coderModel).toBe('qwen3-coder:30b');
+  });
+});
+
+describe('Best Matches discovery', () => {
+  const branch = (action: string, props: Record<string, unknown>) => ({ if: { properties: { action: { const: action } } }, then: { properties: { params: { type: 'object', properties: props } } } });
+  const findJobsTool = {
+    name: 'upwork__find_jobs',
+    description: 'Marketplace job postings: search them by keywords and filters, get one by id, or smart_search.',
+    inputSchema: {
+      type: 'object',
+      properties: { action: { enum: ['search', 'get', 'smart_search'] }, org_uid: { type: 'string' }, params: { type: 'object' } },
+      allOf: [branch('search', { query: {}, limit: {} }), branch('get', { id: {} }), branch('smart_search', { mode: {}, limit: {}, cursor: {}, verified_payment_only: {} })],
+    },
+  };
+  const row = (n: string, country = 'United States', interviewing = 0) => ({
+    id: n,
+    url: `https://www.upwork.com/jobs/~02100000000000000${n}`,
+    title: `Website job ${n}`,
+    description_snippet: 'Build a business website',
+    job_type: 'fixed',
+    budget: '$500',
+    published_date: new Date().toISOString(),
+    client: { country, verification_status: 'VERIFIED' },
+    job_activity: { invited_to_interview: interviewing, invites_sent: 0, total_hired: 0 },
+  });
+  const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o) }] });
+
+  it('uses Upwork recommendations and keeps only jobs you can apply to', async () => {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const session = {
+      tools: [findJobsTool, { name: 'upwork__list_accounts', description: 'accounts', inputSchema: { type: 'object' } }],
+      async callTool(name: string, args: Record<string, unknown>) {
+        calls.push({ name, args });
+        if (name === 'upwork__list_accounts') return text({ accounts: [{ org_uid: 'org1', role: 'TALENT' }] });
+        if (args.action === 'smart_search') return text({ jobs: [row('1'), row('2'), row('3', 'India'), row('4'), row('5', 'Canada', 2)] });
+        const id = (args.params as { id: string }).id;
+        const n = id.slice(-1);
+        if (n === '2') return text({ job: { ...row('2'), description: 'Full text' }, can_apply: false });
+        if (n === '4') return text({ job: { ...row('4'), description: 'Full text' }, can_apply: true, applied: true });
+        return text({ job: { ...row(n), description: `Full description ${n}` }, can_apply: true, applied: false, connects_cost: 12 });
+      },
+    };
+    const prefs = { ...DEFAULT_PREFS_FOR_TEST, excluded_countries: ['India'] };
+    const res = await discoverJobs(session as never, prefs);
+    expect(calls.find((c) => c.args.action === 'smart_search')?.args).toMatchObject({ org_uid: 'org1', params: { mode: 'best_match' } });
+    expect(calls.some((c) => c.args.action === 'search')).toBe(false);
+    const ids = res.jobs.map((j) => j.title);
+    // 1 kept (eligible, full details merged); 2 can't apply and 4 already applied are dropped;
+    // 3 (India) and 5 (interviewing) are kept so they are archived with the reason, without a details call.
+    expect(ids).toEqual(['Website job 1', 'Website job 3', 'Website job 5']);
+    expect(res.jobs[0]!.description).toBe('Full description 1');
+    expect(res.notEligible).toBe(2);
+    expect(calls.filter((c) => c.args.action === 'get').map((c) => (c.args.params as { id: string }).id.slice(-1))).toEqual(['1', '2', '4']);
+    expect(res.note).toMatch(/Best Matches/);
+  });
+
+  it('falls back to your keywords when the account has no recommendations', async () => {
+    const tool = { ...findJobsTool, inputSchema: { ...findJobsTool.inputSchema, properties: { ...findJobsTool.inputSchema.properties, action: { enum: ['search', 'get'] } } } };
+    const session = {
+      tools: [tool, { name: 'upwork__list_accounts', description: 'accounts', inputSchema: { type: 'object' } }],
+      async callTool(name: string, args: Record<string, unknown>) {
+        if (name === 'upwork__list_accounts') return text({ accounts: [{ org_uid: 'org1', role: 'TALENT' }] });
+        if (args.action === 'search') return text({ jobs: [row('7')] });
+        return text({ job: row('7'), can_apply: true });
+      },
+    };
+    const res = await discoverJobs(session as never, { ...DEFAULT_PREFS_FOR_TEST, search_keywords: ['website'] });
+    expect(res.jobs).toHaveLength(1);
+    expect(res.note).toMatch(/used your keywords/);
   });
 });
