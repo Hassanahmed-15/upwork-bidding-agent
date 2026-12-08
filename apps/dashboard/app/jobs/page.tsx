@@ -2,11 +2,12 @@
 
 import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BriefcaseBusiness, ExternalLink, Info, LayoutGrid, Plus, Rows3, Search, Star } from 'lucide-react';
+import { BriefcaseBusiness, ExternalLink, Info, LayoutGrid, Plus, Rows3, Search, Star, Trash2 } from 'lucide-react';
 import { formatBudget, JOB_STATUSES, JOB_STATUS_LABELS, type JobStatus } from '@uba/shared';
 import { Button, Card, EmptyState, ErrorBox, Input, Notice, PageHeader, Select, Skeleton, Table, Td, Th } from '@/components/ui';
 import { JobStatusBadge } from '@/components/status';
 import { ImportJobDialog } from '@/components/import-job-dialog';
+import { useToast } from '@/components/toast';
 import { cn, formatDate, timeAgo } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { unwrap, useQuery } from '@/lib/hooks';
@@ -44,6 +45,8 @@ function JobsInner() {
   const [sort, setSort] = useState<'discovered' | 'posted'>('discovered');
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [importOpen, setImportOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const toast = useToast();
 
   const jobs = useQuery<JobListRow[]>(
     async () => unwrap(await supabase().from('jobs').select(LIST_COLUMNS).order('discovered_at', { ascending: false }).limit(1000)) as JobListRow[],
@@ -75,15 +78,34 @@ function JobsInner() {
     return m;
   }, [jobs.data]);
 
+  async function clearSearchResults() {
+    if (!window.confirm('Delete all discovered and archived jobs you have not analysed, built a demo for or written a proposal for?')) return;
+    setClearing(true);
+    try {
+      const n = unwrap(await supabase().rpc('clear_my_discovered_jobs')) as number;
+      toast.success(`Cleared ${n} job${n === 1 ? '' : 's'}`);
+      void jobs.reload();
+    } catch (e) {
+      toast.error('Could not clear jobs', e);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return (
     <>
       <PageHeader
         title="Jobs"
-        description="Every job found by a search you ran or imported manually, with its pipeline status."
+        description="Every job found by a search you ran or imported manually. Search results you didn't act on are cleared automatically after 24 hours."
         actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setImportOpen(true)}>
-            Import job
-          </Button>
+          <div className="flex gap-2">
+            <Button icon={<Trash2 className="size-4" />} loading={clearing} onClick={() => void clearSearchResults()}>
+              Clear search results
+            </Button>
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setImportOpen(true)}>
+              Import job
+            </Button>
+          </div>
         }
       />
 

@@ -280,6 +280,25 @@ describe('Upwork compliance', () => {
     expect(a).toEqual({ client_analysis: null, score: null });
   });
 
+  it('deletes untouched search results after 24 hours and on "clear now", keeping jobs you worked on', async () => {
+    const mk = (n: string) => ({ upwork_job_id: `~01clr00000000000${n}`, canonical_url: `https://www.upwork.com/jobs/~01clr00000000000${n}`, title: `Clear ${n}`, description: 'x', source: 'upwork_mcp' });
+    const rows = (await asService(() => db.query<{ id: string }>(`select * from public.upsert_jobs($1::uuid, $2::jsonb)`, [USER_B, JSON.stringify([mk('a1'), mk('a2'), mk('a3'), mk('a4')])]))).rows;
+    const [oldId, analysedId, freshId, hiddenId] = rows.map((r) => r.id) as [string, string, string, string];
+    await db.query(`insert into public.job_analyses (job_id, user_id, model, score, analysis) values ($1, $2, 'm', null, '{}')`, [analysedId, USER_B]);
+    await asService(() => db.query(`select public.transition_job($1, 'ARCHIVED', 'Hidden by your filters')`, [hiddenId])).catch(() => db.query(`update public.jobs set status = 'ARCHIVED' where id = $1`, [hiddenId]));
+    await db.query(`update public.jobs set discovered_at = now() - interval '25 hours' where id = any($1::uuid[])`, [[oldId, analysedId, hiddenId]]);
+
+    const res = await asUser(USER_B, () => db.query<{ purge_my_expired_data: { discovered_jobs_cleared: number } }>(`select public.purge_my_expired_data()`));
+    expect(res.rows[0]!.purge_my_expired_data.discovered_jobs_cleared).toBeGreaterThanOrEqual(2);
+    const left = async () => (await db.query<{ id: string }>(`select id from public.jobs where id = any($1::uuid[])`, [[oldId, analysedId, freshId, hiddenId]])).rows.map((r) => r.id).sort();
+    expect(await left()).toEqual([analysedId, freshId].sort());
+
+    const now = await asUser(USER_B, () => db.query<{ clear_my_discovered_jobs: number }>(`select public.clear_my_discovered_jobs()`));
+    expect(now.rows[0]!.clear_my_discovered_jobs).toBeGreaterThanOrEqual(1);
+    expect(await left()).toEqual([analysedId]);
+    await expect(asUser(USER_B, () => db.query(`select public.clear_untouched_jobs($1, interval '0')`, [USER_A]))).rejects.toThrow(/permission denied/);
+  });
+
   it('marks dashboard-started searches as user-directed', async () => {
     const t = await one<{ payload: { trigger: string } }>(`select payload from public.agent_tasks where user_id = $1 and type = 'search_jobs' limit 1`, [USER_A]);
     expect(t.payload.trigger).toBe('manual');
