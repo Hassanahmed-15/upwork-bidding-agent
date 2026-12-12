@@ -74,6 +74,7 @@ export async function writeProposal(ctx: AgentContext, bundle: JobBundle, opts: 
   return withRun(ctx, 'proposal_writer', { jobId: job.id, taskId: opts.taskId, model: model(ctx, 'proposal_writer'), input: job.title }, async (run) => {
     const facts = [
       `Freelancer name: ${ctx.prefs.freelancer_name || '(not set, do not sign with a name)'}`,
+      `FREELANCER PROFILE: ${ctx.prefs.freelancer_role || 'freelance developer'}`,
       `Freelancer skills: ${ctx.prefs.skills.join(', ')}`,
       opts.demoUrl
         ? `Demo URL built for this client: ${opts.demoUrl}`

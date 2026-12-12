@@ -83,6 +83,10 @@ export const PreferencesSchema = z
     /** Open each result on Upwork and drop jobs you can't apply to or already applied to. */
     only_jobs_i_can_apply: z.boolean().default(true),
     search_keywords: stringList(),
+    /** If set, a job must mention at least one of these terms, or it is hidden (e.g. AI terms for an AI-only niche). */
+    require_any_keywords: stringList(),
+    /** How the analyst and proposal writer describe you, e.g. "AI engineer and full-stack developer". */
+    freelancer_role: z.string().trim().max(120).default('AI engineer and full-stack developer'),
     exclude_keywords: stringList(),
     skills: stringList(),
     preferred_categories: stringList(),
@@ -119,12 +123,29 @@ export const PreferencesSchema = z
   ;
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
-export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({
-  search_keywords: ['website', 'landing page', 'Next.js', 'React', 'web app'],
-  skills: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'JavaScript', 'Responsive Design', 'Wix', 'Landing Page'],
-  website_types: ['Business websites', 'Landing pages', 'Portfolio sites', 'Restaurant sites', 'SaaS marketing sites', 'Web apps'],
-  unwanted_project_types: ['Data entry', 'Mobile app only', 'Blockchain smart contracts'],
-});
+/** AI specialist niche: voice agents & voice cloning, AI chatbots & RAG, full AI apps & SaaS. */
+export const AI_PRESET = {
+  search_mode: 'keywords',
+  search_keywords: ['AI voice agent', 'voice cloning', 'AI chatbot', 'RAG chatbot', 'LLM app', 'AI SaaS MVP'],
+  require_any_keywords: [
+    'AI', 'artificial intelligence', 'LLM', 'GPT', 'ChatGPT', 'OpenAI', 'Claude', 'Anthropic', 'Gemini', 'chatbot', 'chat bot',
+    'RAG', 'retrieval', 'vector database', 'embeddings', 'LangChain', 'LlamaIndex', 'voice agent', 'voice assistant',
+    'voice cloning', 'voice clone', 'text-to-speech', 'TTS', 'speech-to-text', 'Whisper', 'ElevenLabs', 'Vapi', 'Retell',
+    'LiveKit', 'Pipecat', 'AI agent', 'machine learning', 'NLP',
+  ],
+  exclude_keywords: ['voice over', 'voiceover', 'voice actor', 'voice talent', 'data annotation', 'data labeling'],
+  skills: [
+    'Python', 'FastAPI', 'LLM', 'OpenAI API', 'Claude API', 'Gemini API', 'RAG', 'LangChain', 'Vector databases',
+    'Voice cloning', 'Text-to-speech', 'Speech-to-text', 'Pipecat', 'Next.js', 'React', 'TypeScript',
+  ],
+  website_types: ['Voice assistants & AI calling agents', 'Voice cloning / TTS', 'AI chatbots', 'RAG / document Q&A', 'AI SaaS MVPs', 'LLM API integrations'],
+  unwanted_project_types: ['Data entry', 'Voice over recording', 'Logo design', 'Video editing only'],
+  min_budget: 200,
+  min_hourly_rate: 15,
+  freelancer_role: 'AI engineer and full-stack developer (voice agents, voice cloning, chatbots & RAG, AI apps)',
+} satisfies Partial<Preferences>;
+
+export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({ ...AI_PRESET });
 
 export function modelForRole(config: AiModelConfig, role: (typeof LLM_ROLES)[number]): string {
   const override = config.role_models[role];

@@ -75,6 +75,9 @@ export function applyPreferenceFilters(job: JobLike, prefs: Preferences, now: Da
   for (const kw of prefs.exclude_keywords) {
     if (containsTerm(text, kw)) violations.push(`Contains excluded keyword "${kw}"`);
   }
+  if (prefs.require_any_keywords.length && !prefs.require_any_keywords.some((kw) => containsTerm(text, kw))) {
+    violations.push(`Doesn't mention any of your required terms (${prefs.require_any_keywords.slice(0, 4).join(', ')}…)`);
+  }
   for (const kind of prefs.unwanted_project_types) {
     if (containsTerm(text, kind)) violations.push(`Matches unwanted project type "${kind}"`);
   }

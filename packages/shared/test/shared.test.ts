@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AI_PRESET,
   applyPreferenceFilters,
   canonicalJobUrl,
   canTransition,
@@ -78,6 +79,7 @@ describe('job URLs', () => {
 describe('preference filters', () => {
   const prefs = PreferencesSchema.parse({
     ...DEFAULT_PREFERENCES,
+    require_any_keywords: [],
     exclude_keywords: ['wordpress'],
     excluded_countries: ['Nowhereland'],
     min_budget: 300,
@@ -120,6 +122,14 @@ describe('preference filters', () => {
     expect(applyPreferenceFilters({ ...baseJob, client: { country: 'PK' } }, p2).excluded).toBe(true);
     expect(applyPreferenceFilters({ ...baseJob, client: { country: 'pakistan ' } }, p2).excluded).toBe(true);
     expect(applyPreferenceFilters({ ...baseJob, client: { country: 'Germany' } }, p2).excluded).toBe(false);
+  });
+
+  it('AI preset: hides jobs that mention no AI term, keeps AI jobs on any platform', () => {
+    const ai = { ...prefs, require_any_keywords: AI_PRESET.require_any_keywords };
+    expect(applyPreferenceFilters({ ...baseJob, title: 'Business website', description: 'Five page site for a dental clinic' }, ai).excluded).toBe(true);
+    expect(applyPreferenceFilters({ ...baseJob, title: 'AI chatbot for my Shopify store', description: 'Answer customer questions with GPT' }, ai).excluded).toBe(false);
+    expect(applyPreferenceFilters({ ...baseJob, title: 'Voice agent for bookings', description: 'Clone my voice with ElevenLabs' }, ai).excluded).toBe(false);
+    expect(applyPreferenceFilters({ ...baseJob, title: 'Thai restaurant menu', description: 'update the menu page' }, ai).excluded).toBe(true); // 'ai' inside a word doesn't count
   });
 
   it('hides jobs where the client is already interviewing', () => {

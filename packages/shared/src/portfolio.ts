@@ -9,6 +9,28 @@ export interface PortfolioItem {
   tags: string[];
 }
 
+/** AI work, offered as a one-click addition in Settings → Portfolio. */
+export const AI_PORTFOLIO: PortfolioItem[] = [
+  {
+    title: 'Aria: AI tutor with cloned voices',
+    url: 'https://tutor.onescreenlabs.com',
+    description: 'AI tutor that teaches any topic out loud in cloned teacher voices while drawing on a live whiteboard: lesson planner, real-time voice, IGCSE/O/A Level courses, practice exams with photo marking, teacher mode and desktop app. I am the product lead.',
+    tags: ['voice cloning', 'tts', 'text-to-speech', 'real-time voice', 'voice agent', 'llm', 'gemini', 'edtech', 'education', 'tutor', 'chatbot', 'ai app'],
+  },
+  {
+    title: 'Voice cloning demo',
+    url: 'https://hassan-voice-clone-demo.vercel.app',
+    description: 'A voice agent speaking in my own cloned voice, with the consent-first cloning flow (consent sentence, short sample, cloned voice).',
+    tags: ['voice cloning', 'voice clone', 'voice agent', 'voice assistant', 'tts', 'text-to-speech', 'consent', 'elevenlabs alternative'],
+  },
+  {
+    title: 'Local vs cloud voice clone comparison',
+    url: 'https://hassan-voice-compare.vercel.app',
+    description: 'Blind comparison of a fully local, private voice clone (runs on a MacBook) against a Gemini cloud clone of the same voice.',
+    tags: ['voice cloning', 'local ai', 'on-device', 'privacy', 'tts', 'mlx', 'apple silicon'],
+  },
+];
+
 export const DEFAULT_PORTFOLIO: PortfolioItem[] = [
   {
     title: 'Supernotes',

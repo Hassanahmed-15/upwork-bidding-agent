@@ -1,7 +1,8 @@
 'use client';
 
-import type { Preferences } from '@uba/shared';
-import { Field, Input, Notice, Select, Switch, TagInput } from '../ui';
+import { AI_PRESET, type Preferences } from '@uba/shared';
+import { Sparkles } from 'lucide-react';
+import { Button, Field, Input, Notice, Select, Switch, TagInput } from '../ui';
 import { SaveBar, usePrefs } from './prefs-context';
 import { cn } from '@/lib/format';
 
@@ -32,7 +33,7 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 export function PreferencesTab() {
-  const { draft: p, set, errors, storedInvalid } = usePrefs();
+  const { draft: p, set, update, errors, storedInvalid } = usePrefs();
 
   const toggleLevel = (lvl: 'entry' | 'intermediate' | 'expert') =>
     set('experience_levels', p.experience_levels.includes(lvl) ? p.experience_levels.filter((x) => x !== lvl) : [...p.experience_levels, lvl]);
@@ -44,6 +45,21 @@ export function PreferencesTab() {
           {storedInvalid.join('; ')}
         </Notice>
       )}
+
+      <Notice tone="info" title="AI specialist preset" className="mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span>Voice agents & voice cloning, AI chatbots & RAG, and full AI apps. AI jobs only, $200+ fixed or $15+/hr. Fills the fields below; review, then Save.</span>
+          <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => update((d) => ({ ...d, ...AI_PRESET }))}>
+            Apply AI preset
+          </Button>
+        </div>
+      </Notice>
+
+      <Section title="Who you are" description="How the analyst and proposal writer describe you.">
+        <Field label="Your role" className="sm:col-span-2">
+          <Input value={p.freelancer_role} onChange={(e) => set('freelancer_role', e.target.value)} placeholder="AI engineer and full-stack developer" />
+        </Field>
+      </Section>
 
       <Section title="Job source" description="Best Matches uses Upwork's own recommendations for your profile: the same feed as Find Work → Best Matches. Upwork does the matching; the agent never scores jobs.">
         <Field label="Find jobs from" className="sm:col-span-2">
@@ -62,6 +78,9 @@ export function PreferencesTab() {
         <Field label="Keywords to search" className="sm:col-span-2">
           <TagInput value={p.search_keywords} onChange={(v) => set('search_keywords', v)} placeholder="landing page, Next.js…" />
         </Field>
+        <Field label="Job must mention at least one of" hint="Leave empty to allow any job. With AI terms here, non-AI jobs are hidden." className="sm:col-span-2">
+          <TagInput value={p.require_any_keywords} onChange={(v) => set('require_any_keywords', v)} placeholder="AI, LLM, chatbot, voice agent…" />
+        </Field>
         <Field label="Keywords to exclude" hint="Jobs mentioning these are archived without analysis" className="sm:col-span-2">
           <TagInput value={p.exclude_keywords} onChange={(v) => set('exclude_keywords', v)} placeholder="wordpress, shopify…" />
         </Field>
@@ -74,7 +93,7 @@ export function PreferencesTab() {
         <Field label="Preferred categories">
           <TagInput value={p.preferred_categories} onChange={(v) => set('preferred_categories', v)} placeholder="Web Development…" />
         </Field>
-        <Field label="Types of websites you can build">
+        <Field label="Types of projects you build">
           <TagInput value={p.website_types} onChange={(v) => set('website_types', v)} />
         </Field>
         <Field label="Project types you don't want" hint="Matching jobs are archived with the reason shown" className="sm:col-span-2">

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
-import { DEFAULT_PORTFOLIO } from '@uba/shared';
+import { ExternalLink, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { AI_PORTFOLIO, DEFAULT_PORTFOLIO } from '@uba/shared';
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Field, Input, Switch, TagInput, Textarea } from '../ui';
 import { useToast } from '../toast';
 import { usePrefs } from './prefs-context';
@@ -68,13 +68,29 @@ export function PortfolioTab() {
     void q.reload();
   }
 
+  async function addAiProjects() {
+    const have = new Set((q.data ?? []).map((r) => r.url.replace(/\/$/, '')));
+    const missing = AI_PORTFOLIO.filter((p) => !have.has(p.url.replace(/\/$/, '')));
+    if (!missing.length) return toast.info('Your AI projects are already in the portfolio');
+    const start = q.data?.length ?? 0;
+    const { error } = await supabase().from('portfolio_projects').insert(missing.map((p, i) => ({ ...p, active: true, user_id: userId, sort_order: start + i })));
+    if (error) toast.error('Could not add AI projects', error);
+    else toast.success(`Added ${missing.length} AI project${missing.length === 1 ? '' : 's'}`);
+    void q.reload();
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">The Proposal Writer only uses links whose tags or description match the job. It never pads proposals with unrelated work.</p>
-        <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ ...empty })}>
-          Add project
-        </Button>
+        <div className="flex gap-2">
+          <Button icon={<Sparkles className="size-4" />} onClick={() => void addAiProjects()}>
+            Add my AI projects
+          </Button>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit({ ...empty })}>
+            Add project
+          </Button>
+        </div>
       </div>
       <ErrorBox error={q.error} />
       <Card>

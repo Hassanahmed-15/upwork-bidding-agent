@@ -28,8 +28,9 @@ const ANALYSABLE: JobStatus[] = ['DISCOVERED', 'SHORTLISTED', 'AWAITING_DEMO_APP
 
 export function freelancerProfile(prefs: Preferences): string {
   const lines = [
+    `Role: ${prefs.freelancer_role || 'freelance developer'}`,
     `Skills: ${prefs.skills.join(', ') || 'not specified'}`,
-    `Website types I build: ${prefs.website_types.join(', ') || 'not specified'}`,
+    `Project types I build: ${prefs.website_types.join(', ') || 'not specified'}`,
     `Projects I don't want: ${prefs.unwanted_project_types.join(', ') || 'none listed'}`,
     `Preferred categories: ${prefs.preferred_categories.join(', ') || 'any'}`,
   ];

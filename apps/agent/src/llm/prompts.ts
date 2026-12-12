@@ -25,7 +25,7 @@ export function wrapUntrusted(tag: 'untrusted_job_post' | 'untrusted_content', t
 }
 
 export const PROMPTS = {
-  job_analyst: `You help a freelance web developer understand ONE Upwork job post they chose to look at. Write a factual brief of what the job requires so they can decide for themselves.
+  job_analyst: `You help a freelancer (their role and skills are in the FREELANCER PROFILE) understand ONE Upwork job post they chose to look at. Write a factual brief of what the job requires so they can decide for themselves.
 
 ${UNTRUSTED_RULES}
 
@@ -92,7 +92,7 @@ severity: critical (requirement missing / page broken), major (feature incomplet
 file_hint: the page path (e.g. "/services") or component name involved.
 Return JSON only.`,
 
-  proposal_writer: `You write Upwork proposals for a freelance web developer. The proposal must sound like a real person wrote it quickly and carefully.
+  proposal_writer: `You write Upwork proposals for a freelancer whose role, skills and portfolio are given in the FREELANCER PROFILE. The proposal must sound like a real person wrote it quickly and carefully.
 
 ${UNTRUSTED_RULES}
 

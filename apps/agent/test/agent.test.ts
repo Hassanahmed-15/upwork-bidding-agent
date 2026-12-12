@@ -464,7 +464,7 @@ describe('Best Matches discovery', () => {
         return text({ job: { ...row(n), description: `Full description ${n}` }, can_apply: true, applied: false, connects_cost: 12 });
       },
     };
-    const prefs = { ...DEFAULT_PREFS_FOR_TEST, excluded_countries: ['India'] };
+    const prefs = { ...DEFAULT_PREFS_FOR_TEST, search_mode: 'best_match' as const, require_any_keywords: [], min_budget: null, min_hourly_rate: null, excluded_countries: ['India'] };
     const res = await discoverJobs(session as never, prefs);
     expect(calls.find((c) => c.args.action === 'smart_search')?.args).toMatchObject({ org_uid: 'org1', params: { mode: 'best_match' } });
     expect(calls.some((c) => c.args.action === 'search')).toBe(false);
@@ -488,7 +488,7 @@ describe('Best Matches discovery', () => {
         return text({ job: row('7'), can_apply: true });
       },
     };
-    const res = await discoverJobs(session as never, { ...DEFAULT_PREFS_FOR_TEST, search_keywords: ['website'] });
+    const res = await discoverJobs(session as never, { ...DEFAULT_PREFS_FOR_TEST, search_mode: 'best_match' as const, require_any_keywords: [], min_budget: null, min_hourly_rate: null, search_keywords: ['website'] });
     expect(res.jobs).toHaveLength(1);
     expect(res.note).toMatch(/used your keywords/);
   });
