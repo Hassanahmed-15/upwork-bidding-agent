@@ -72,6 +72,9 @@ export function PreferencesTab() {
         <div className="sm:col-span-2">
           <Switch checked={p.only_jobs_i_can_apply} onChange={(v) => set('only_jobs_i_can_apply', v)} label="Only show jobs I can apply to (opens each job on Upwork; skips ones you can't apply to or already applied to)" />
         </div>
+        <div className="sm:col-span-2">
+          <Switch checked={p.filter_jobs} onChange={(v) => set('filter_jobs', v)} label="Hide jobs that don't match my filters (off = show every job Upwork finds)" />
+        </div>
       </Section>
 
       <Section title="Search keywords" description="Used when the job source is “My keywords”, and for filtering out jobs.">

@@ -82,6 +82,8 @@ export const PreferencesSchema = z
     search_mode: z.enum(['best_match', 'most_recent', 'keywords']).default('best_match'),
     /** Open each result on Upwork and drop jobs you can't apply to or already applied to. */
     only_jobs_i_can_apply: z.boolean().default(true),
+    /** Off (default): every job Upwork returns is shown; the filters below only add notes. On: jobs that break a filter are hidden. */
+    filter_jobs: z.boolean().default(false),
     search_keywords: stringList(),
     /** If set, a job must mention at least one of these terms, or it is hidden (e.g. AI terms for an AI-only niche). */
     require_any_keywords: stringList(),

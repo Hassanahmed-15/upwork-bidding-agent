@@ -2,7 +2,7 @@ import type { NormalizedJob } from './jobs';
 import type { Preferences } from './preferences';
 
 export interface FilterResult {
-  /** True when known job data contradicts an explicit preference. */
+  /** True when filtering is on and known job data contradicts an explicit preference. */
   excluded: boolean;
   /** Human-readable reasons for exclusion (known data that violates a preference). */
   violations: string[];
@@ -163,5 +163,5 @@ export function applyPreferenceFilters(job: JobLike, prefs: Preferences, now: Da
     }
   }
 
-  return { excluded: violations.length > 0, violations, unknowns };
+  return { excluded: prefs.filter_jobs && violations.length > 0, violations, unknowns };
 }

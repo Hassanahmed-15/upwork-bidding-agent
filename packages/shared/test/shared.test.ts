@@ -79,12 +79,20 @@ describe('job URLs', () => {
 describe('preference filters', () => {
   const prefs = PreferencesSchema.parse({
     ...DEFAULT_PREFERENCES,
+    filter_jobs: true,
     require_any_keywords: [],
     exclude_keywords: ['wordpress'],
     excluded_countries: ['Nowhereland'],
     min_budget: 300,
     min_client_rating: 4,
     max_proposals: 20,
+  });
+
+  it('shows every job when filtering is off, but still lists the reasons', () => {
+    const r = applyPreferenceFilters({ ...baseJob, description: 'Fix my WordPress theme', fixed_budget: 100 }, { ...prefs, filter_jobs: false });
+    expect(r.excluded).toBe(false);
+    expect(r.violations.length).toBeGreaterThan(0);
+    expect(DEFAULT_PREFERENCES.filter_jobs).toBe(false);
   });
 
   it('passes a matching job', () => {

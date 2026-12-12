@@ -238,8 +238,12 @@ export async function keepJobsYouCanApplyTo(session: UpworkSession, jobs: Normal
       out.push(job); // archived with the reason by the search agent
       continue;
     }
-    // Upwork lists its best fits first: stop once the top ones are confirmed.
-    if (confirmed >= target) continue;
+    // Upwork lists its best fits first: stop checking once the top ones are confirmed.
+    // With filtering off, the rest are still kept (unchecked) so you see every job.
+    if (confirmed >= target) {
+      if (!prefs.filter_jobs) out.push(job);
+      continue;
+    }
     if (!id || failures >= 2) {
       out.push(job);
       continue;

@@ -464,8 +464,15 @@ describe('Best Matches discovery', () => {
         return text({ job: { ...row(n), description: `Full description ${n}` }, can_apply: true, applied: false, connects_cost: 12 });
       },
     };
-    const prefs = { ...DEFAULT_PREFS_FOR_TEST, search_mode: 'best_match' as const, require_any_keywords: [], min_budget: null, min_hourly_rate: null, excluded_countries: ['India'] };
+    const prefs = { ...DEFAULT_PREFS_FOR_TEST, filter_jobs: true, search_mode: 'best_match' as const, require_any_keywords: [], min_budget: null, min_hourly_rate: null, excluded_countries: ['India'] };
     const res = await discoverJobs(session as never, prefs);
+    // With filtering off (the default), the India and interviewing jobs are opened and kept too.
+    calls.length = 0;
+    const all = await discoverJobs(session as never, { ...prefs, filter_jobs: false });
+    expect(all.jobs.map((j) => j.title)).toEqual(['Website job 1', 'Website job 3', 'Website job 5']);
+    expect(calls.filter((c) => c.args.action === 'get').map((c) => (c.args.params as { id: string }).id.slice(-1))).toEqual(['1', '2', '3', '4', '5']);
+    calls.length = 0;
+    await discoverJobs(session as never, prefs);
     expect(calls.find((c) => c.args.action === 'smart_search')?.args).toMatchObject({ org_uid: 'org1', params: { mode: 'best_match' } });
     expect(calls.some((c) => c.args.action === 'search')).toBe(false);
     const ids = res.jobs.map((j) => j.title);
