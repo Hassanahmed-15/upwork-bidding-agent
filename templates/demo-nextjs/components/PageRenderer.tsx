@@ -5,6 +5,7 @@ import { customComponents } from './custom/registry';
 import { About, Cta, Dashboard, Features, Hero, Stats, Team, Testimonials, Timeline } from './blocks/static';
 import { Faq, FormBlock, Gallery, Listing, Menu, Pricing } from './blocks/interactive';
 import { Heading, Shell } from './blocks/primitives';
+import { AiChat, AiGenerator, AiVoice, AppWorkspace } from './blocks/ai';
 
 function Custom({ s, tinted }: { s: Section; tinted: boolean }) {
   const Cmp = s.custom_component ? customComponents[s.custom_component] : undefined;
@@ -54,6 +55,14 @@ function Block({ s, tinted }: { s: Section; tinted: boolean }) {
       return <Dashboard s={s} tinted={tinted} />;
     case 'timeline':
       return <Timeline s={s} tinted={tinted} />;
+    case 'ai_chat':
+      return <AiChat s={s} tinted={tinted} />;
+    case 'ai_generator':
+      return <AiGenerator s={s} tinted={tinted} />;
+    case 'ai_voice':
+      return <AiVoice s={s} tinted={tinted} />;
+    case 'app':
+      return <AppWorkspace s={s} tinted={tinted} />;
     case 'custom':
       return <Custom s={s} tinted={tinted} />;
     default:

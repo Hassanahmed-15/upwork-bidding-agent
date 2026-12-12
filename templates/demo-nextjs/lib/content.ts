@@ -1,9 +1,12 @@
 import siteJson from '@/content/site.json';
 import pagesJson from '@/content/pages.json';
-import type { ImageAsset, Page, Site } from './types';
+import aiJson from '@/content/ai.json';
+import type { AiContent, ImageAsset, Page, Site } from './types';
 
 export const site = siteJson as unknown as Site;
 export const pages = (pagesJson as unknown as { pages: Page[] }).pages;
+export const ai = aiJson as unknown as AiContent;
+export const aiOn = (f: AiContent['features'][number]) => ai.enabled && ai.features.includes(f);
 
 export function getPage(path: string): Page | undefined {
   return pages.find((p) => p.path === path);

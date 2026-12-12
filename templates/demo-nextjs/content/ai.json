@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "features": [],
+  "assistant_name": "Assistant",
+  "role": "assistant",
+  "greeting": "Hi! How can I help?",
+  "suggested_prompts": [],
+  "answers": [],
+  "offline_reply": "Live AI is resting right now. Try one of the suggested questions.",
+  "prompts": {}
+}

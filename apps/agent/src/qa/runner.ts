@@ -108,10 +108,12 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
           const failure = r.failure()?.errorText ?? 'failed';
           if (/ERR_ABORTED/.test(failure)) return;
           const isOwn = sameOrigin(r.url(), base);
+          if (isOwn && new URL(r.url()).pathname === '/api/ai') return;
           (isOwn ? report.networkFailures : report.visualIssues).push(item(`${isOwn ? '' : 'Third-party '}request failed: ${r.url()}`, path, vpName, failure));
         });
         page.on('response', (r) => {
-          if (r.status() >= 400 && sameOrigin(r.url(), base)) report.networkFailures.push(item(`HTTP ${r.status()} ${new URL(r.url()).pathname}`, path, vpName));
+          // /api/ai is absent in local previews (and may be rate-limited live); the page falls back to prepared answers.
+          if (r.status() >= 400 && sameOrigin(r.url(), base) && new URL(r.url()).pathname !== '/api/ai') report.networkFailures.push(item(`HTTP ${r.status()} ${new URL(r.url()).pathname}`, path, vpName));
         });
 
         const res = await page.goto(toUrl(path), { waitUntil: 'networkidle', timeout: 45_000 }).catch((e: Error) => {
@@ -143,7 +145,13 @@ export async function runQa(opts: { baseUrl: string; pagePaths: string[]; brand:
           document.querySelectorAll('body *').forEach((el) => {
             const r = el.getBoundingClientRect();
             const style = getComputedStyle(el);
-            if (r.width > 0 && r.right > vw + 4 && style.position !== 'fixed' && style.visibility !== 'hidden' && !parked.some((p) => p !== el && p.contains(el))) {
+            // Content clipped by an ancestor (overflow hidden/clip/auto/scroll) that itself fits never causes page scroll.
+            let clipped = false;
+            for (let a = el.parentElement; a && a !== document.body && !clipped; a = a.parentElement) {
+              const ox = getComputedStyle(a).overflowX;
+              if (ox !== 'visible' && a.getBoundingClientRect().right <= vw + 4) clipped = true;
+            }
+            if (!clipped && r.width > 0 && r.right > vw + 4 && style.position !== 'fixed' && style.visibility !== 'hidden' && !parked.some((p) => p !== el && p.contains(el))) {
               const section = el.closest('section');
               offenders.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} in section ${section?.id ?? '?'}${section?.getAttribute('data-custom-component') ? '' : ''}`);
             }

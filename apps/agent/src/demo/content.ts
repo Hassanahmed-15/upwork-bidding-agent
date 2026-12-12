@@ -113,6 +113,10 @@ const ITEM_GUIDE: Record<string, string> = {
   dashboard: 'items: 4-6 KPI {title, value (number with unit), label: short axis label, meta: trend like "+12% this month", icon}.',
   timeline: 'items: 3-5 steps {title, description, meta: e.g. "Step 1" or "Week 1"}.',
   custom: 'items: 3 short {title, description, icon} summarising the interactive feature (shown if the widget cannot load).',
+  ai_chat: 'body: 1 sentence on how the AI assistant helps. items: 3 {title, description, icon} things it can do (e.g. "Answers pricing questions").',
+  ai_generator: 'subheading: 1 sentence on what the AI tool creates and the time it saves. items: [].',
+  ai_voice: 'subheading: 1 sentence inviting the visitor to talk to the voice assistant. items: 3 {title: a short question a visitor might say out loud}.',
+  app: 'subheading: 1 sentence on what the product does for its users. items: [] (the app data is generated separately).',
 };
 
 function pickVariant(kind: string, brand: string, index: number, given?: string): string | undefined {
@@ -163,7 +167,7 @@ export function sanitiseSection(
       ...it,
       title: clean(it.title) || `Item ${i + 1}`,
       description: clean(it.description),
-      icon: it.icon && ctx.icons.has(it.icon) ? it.icon : ['features', 'services', 'custom', 'dashboard'].includes(planned.kind) ? [...ctx.icons][hashString(it.title) % ctx.icons.size] : undefined,
+      icon: it.icon && ctx.icons.has(it.icon) ? it.icon : ['features', 'services', 'custom', 'dashboard', 'ai_chat'].includes(planned.kind) ? [...ctx.icons][hashString(it.title) % ctx.icons.size] : undefined,
       image: ['gallery', 'team', 'listing', 'menu'].includes(planned.kind) || it.image ? img(it.image, i + 1) : undefined,
     })),
     custom_component: ctx.customComponent,

@@ -46,7 +46,14 @@ Rules:
 - Design for this TYPE of business: industry-appropriate palette, tone and content.
 - brand_name: ALWAYS invent a new, fictional brand name. Never use the client's business name, any person's name, address, phone, email or website from the post (the demo is public, and Upwork's API terms forbid sharing job-post data).
 - 1 to 5 pages. The first page path must be "/". Use short lowercase paths like "/services", "/menu", "/book".
-- Each page has 3-7 sections. Section kinds: hero, features, services, about, gallery, testimonials, pricing, faq, cta, contact, stats, team, menu, listing, dashboard, form, timeline, custom.
+- Each page has 3-7 sections. Section kinds: hero, features, services, about, gallery, testimonials, pricing, faq, cta, contact, stats, team, menu, listing, dashboard, form, timeline, custom, ai_chat, ai_generator, ai_voice, app.
+- AI demos (the demo can run REAL AI, free): when the client wants AI in their site or product, set ai_features and ai_purpose, and place the matching sections:
+  - chat_assistant -> "ai_chat" section: an AI assistant that knows the business (support, sales, bookings, FAQs). Also adds a chat bubble on every page.
+  - generator -> "ai_generator" section: one AI tool that turns input into output (e.g. product descriptions, proposals, meal plans, ad copy, summaries).
+  - voice_assistant -> "ai_voice" section: talk to the assistant out loud in the browser.
+  - app -> "app" section: a live preview of the product's main workspace (sidebar, KPIs, data table) with an AI copilot built in.
+- demo_kind: "ai_saas" when the client is building an AI product or SaaS (include "app" and usually "ai_generator"; pages like "/", "/features", "/pricing"); otherwise "website". A normal business site that wants an AI chatbot is a "website" with chat_assistant.
+- Do not use "custom" interactions for AI features; use the AI section kinds above.
 - interactions: up to 2 key interactive features the client asked for (e.g. "Appointment booking widget", "Price calculator", "Property search filter"). Each maps to a page path.
 - primary_color/accent_color: hex colours that suit the brand and have good contrast with white text (primary) .
 - image_queries: 3-6 short, concrete stock photo searches (e.g. "modern dental clinic interior").

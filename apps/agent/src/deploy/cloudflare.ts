@@ -5,10 +5,10 @@
  * dashboard instead of falling back to any paid service.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import type { AgentConfig } from '../core/config';
+import { TEMPLATES_DIR, type AgentConfig } from '../core/config';
 import { redact } from '../core/log';
 
 const API = 'https://api.cloudflare.com/client/v4';
@@ -152,9 +152,24 @@ export function classifyWranglerError(output: string): DeployOutcome['errorKind'
   return 'unknown';
 }
 
-export function deployWithWrangler(cfg: AgentConfig, ws: string, project: string, commit: { sha: string | null; message: string }): Promise<DeployOutcome> {
-  // Generated sites must not ship Pages Functions: remove any functions/ dir defensively.
+/**
+ * Generated code never ships as a Pages Function: any functions/ dir and wrangler.toml in the
+ * workspace are removed. Sites with AI features get only the trusted /api/ai function, copied
+ * from the template (not from the workspace), plus a Workers AI binding (free tier).
+ */
+export function prepareFunctions(ws: string, project: string, useAi: boolean): void {
   rmSync(join(ws, 'functions'), { recursive: true, force: true });
+  rmSync(join(ws, 'wrangler.toml'), { force: true });
+  if (!useAi) return;
+  cpSync(join(TEMPLATES_DIR, 'demo-nextjs', 'ai-function'), join(ws, 'functions'), { recursive: true });
+  writeFileSync(
+    join(ws, 'wrangler.toml'),
+    `name = "${project}"\npages_build_output_dir = "out"\ncompatibility_date = "2026-11-01"\n\n[ai]\nbinding = "AI"\n`,
+  );
+}
+
+export function deployWithWrangler(cfg: AgentConfig, ws: string, project: string, commit: { sha: string | null; message: string }, opts: { ai?: boolean } = {}): Promise<DeployOutcome> {
+  prepareFunctions(ws, project, !!opts.ai);
   const wranglerBin = wranglerBinPath();
   const args = [wranglerBin, 'pages', 'deploy', join(ws, 'out'), '--project-name', project, '--branch', 'main', '--commit-dirty=true', '--commit-message', commit.message.slice(0, 200)];
   if (commit.sha) args.push('--commit-hash', commit.sha);

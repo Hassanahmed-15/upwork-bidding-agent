@@ -76,6 +76,10 @@ export const DemoSectionSchema = z.object({
       'dashboard',
       'form',
       'timeline',
+      'ai_chat',
+      'ai_generator',
+      'ai_voice',
+      'app',
       'custom',
     ])
     .catch('custom'),
@@ -100,6 +104,12 @@ export const DemoPlanSchema = z.object({
   brand_name: text(60).default('Demo'),
   tagline: text(100).default(''),
   site_type: text(60).default('website'),
+  /** website: a marketing/business site. ai_saas: an AI product with a working app preview. */
+  demo_kind: z.enum(['website', 'ai_saas']).catch('website'),
+  /** Working AI features to include (real AI on Cloudflare Workers AI, with prepared fallback answers). */
+  ai_features: z.array(z.enum(['chat_assistant', 'generator', 'voice_assistant', 'app']).catch('chat_assistant')).max(4).default([]),
+  /** What the AI does for this business or product, in one or two sentences. */
+  ai_purpose: z.string().transform((v) => v.trim().slice(0, 300)).catch(''),
   stack: z.enum(['nextjs', 'static-html']).catch('nextjs'),
   stack_reason: text(240).default(''),
   theme: z.enum(['light', 'dark']).catch('light'),

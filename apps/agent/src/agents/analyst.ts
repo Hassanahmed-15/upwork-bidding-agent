@@ -210,6 +210,48 @@ export async function planDemo(ctx: AgentContext, job: JobRow, analysis: JobAnal
   });
 }
 
+type AiFeature = DemoPlan['ai_features'][number];
+type SectionKind = DemoPlan['pages'][number]['sections'][number]['kind'];
+const AI_SECTION: Record<AiFeature, SectionKind> = { app: 'app', chat_assistant: 'ai_chat', generator: 'ai_generator', voice_assistant: 'ai_voice' };
+const AI_WIDGET = /\b(ai|generat\w*|chat\w*|bot|assistant|copilot|voice|gpt|llm)\b/i;
+const AI_JOB = /\b(ai|a\.i\.|artificial intelligence|llm|gpt|chatgpt|openai|claude|gemini|chat ?bot|rag|voice (agent|assistant|bot)|ai agent|copilot)\b/i;
+
+/**
+ * Keep AI features and their sections in sync: every requested feature gets a section on the
+ * home page (after the hero), an AI SaaS demo always includes the app preview, and an AI job
+ * with no AI feature planned gets at least a chat assistant.
+ */
+function withAiSections(plan: DemoPlan, pages: DemoPlan['pages'], jobText?: string): DemoPlan['pages'] {
+  const want = new Set<AiFeature>(plan.ai_features);
+  if (plan.demo_kind === 'ai_saas') want.add('app');
+  if (!want.size && !pages.some((p) => p.sections.some((s) => Object.values(AI_SECTION).includes(s.kind))) && jobText && AI_JOB.test(jobText)) want.add('chat_assistant');
+  const has = (k: SectionKind) => pages.some((p) => p.sections.some((s) => s.kind === k));
+  const home = pages[0]!;
+  const sections = [...home.sections];
+  const order: AiFeature[] = ['app', 'chat_assistant', 'generator', 'voice_assistant'];
+  const titles: Record<AiFeature, string> = { app: 'See it in action', chat_assistant: 'Ask our AI assistant', generator: 'Try the AI tool', voice_assistant: 'Talk to it' };
+  let at = sections.findIndex((s) => s.kind === 'hero') + 1;
+  for (const f of order) {
+    if (!want.has(f) || has(AI_SECTION[f])) continue;
+    sections.splice(at++, 0, { id: AI_SECTION[f].replace('_', '-'), kind: AI_SECTION[f], heading: titles[f], description: plan.ai_purpose || titles[f] });
+  }
+  let rest = pages.slice(1);
+  // The home page should show the AI working: move the first AI section (the app preview if there is one) to it.
+  const aiKinds = Object.values(AI_SECTION);
+  if (!sections.some((s) => aiKinds.includes(s.kind))) {
+    const kindOrder: SectionKind[] = ['app', 'ai_chat', 'ai_generator', 'ai_voice'];
+    for (const k of kindOrder) {
+      const from = rest.find((p) => p.sections.some((s) => s.kind === k));
+      if (!from) continue;
+      const sec = from.sections.find((s) => s.kind === k)!;
+      sections.splice(at, 0, sec);
+      if (from.sections.length > 2) rest = rest.map((p) => (p === from ? { ...p, sections: p.sections.filter((s) => s !== sec) } : p));
+      break;
+    }
+  }
+  return [{ ...home, sections: sections.slice(0, 9) }, ...rest];
+}
+
 /** Make plans safe and consistent regardless of model quirks. */
 export function normalisePlan(plan: DemoPlan, jobText?: string): DemoPlan {
   const seen = new Set<string>();
@@ -229,12 +271,18 @@ export function normalisePlan(plan: DemoPlan, jobText?: string): DemoPlan {
   if (jobText && (brandLeaks(brand, jobText) || properNames(jobText).some((n) => brand.toLowerCase().includes(n.toLowerCase())))) {
     brand = inventBrand(plan.site_type, jobText.slice(0, 200));
   }
+  pages = withAiSections(plan, pages, jobText);
+  const kinds = new Set(pages.flatMap((p) => p.sections.map((s) => s.kind)));
+  const ai_features = (Object.entries(AI_SECTION) as [AiFeature, SectionKind][]).filter(([, k]) => kinds.has(k)).map(([f]) => f);
   return {
     ...plan,
+    demo_kind: ai_features.includes('app') ? 'ai_saas' : plan.demo_kind,
+    ai_features,
     brand_name: brand,
     project_name: `${brand} demo`,
     pages,
-    interactions: plan.interactions.slice(0, 2),
+    // Real AI sections replace mock-data widgets that would only imitate them.
+    interactions: (ai_features.length ? plan.interactions.filter((i) => !AI_WIDGET.test(`${i.name} ${i.description}`)) : plan.interactions).slice(0, 2),
     image_queries: plan.image_queries.slice(0, 6),
   };
 }

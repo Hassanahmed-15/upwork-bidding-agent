@@ -10,6 +10,7 @@ import { secretValues, TEMPLATES_DIR, type AgentConfig } from '../core/config';
 import type { AgentContext, RunHandle } from '../core/context';
 import { errorMessage, logger } from '../core/log';
 import { writePageContent, writeSiteMeta, type RenderedPage } from './content';
+import { AI_DISABLED, writeAiContent, type AiContent } from './ai-content';
 import { componentName, generateComponent, registrySource, validateComponent } from './custom-components';
 import { gatherImages, type DownloadedImage } from './images';
 import { assertInsideWorkspaces, runSandboxed } from './sandbox';
@@ -82,6 +83,14 @@ interface WorkspaceState {
   /** Components removed after failing repairs; never regenerated for this demo. */
   dropped?: string[];
   meta: { tagline: string; description: string; footer_blurb: string; nav_cta_label: string; address?: string; hours?: string };
+  /** Content for the AI blocks (content/ai.json). */
+  ai?: AiContent;
+}
+
+const AI_KIND_FEATURE: Record<string, AiContent['features'][number]> = { ai_chat: 'chat_assistant', ai_generator: 'generator', ai_voice: 'voice_assistant', app: 'app' };
+/** Whether this built site ships the live AI function. */
+export function siteUsesAi(ws: string): boolean {
+  return !!readState(ws)?.ai?.enabled;
 }
 
 function stateFile(ws: string) {
@@ -126,6 +135,7 @@ export function writeSiteFiles(ws: string, st: WorkspaceState) {
   };
   writeFileSync(join(ws, 'content', 'site.json'), JSON.stringify(site, null, 2));
   writeFileSync(join(ws, 'content', 'pages.json'), JSON.stringify({ pages: st.pages }, null, 2));
+  writeFileSync(join(ws, 'content', 'ai.json'), JSON.stringify(st.ai ?? AI_DISABLED, null, 2));
   writeFileSync(join(ws, 'components', 'custom', 'registry.tsx'), registrySource(st.components));
   writeFileSync(stateFile(ws), JSON.stringify(st, null, 2));
   // A single-page site must not ship the dynamic [slug] route (static export requires params).
@@ -212,7 +222,23 @@ export async function generateSite(
   // Full-bleed image heroes only work with a real photo behind them.
   const hasPhotos = images.some((i) => i.credit);
   for (const p of pages) for (const sec of p.sections) if (sec.kind === 'hero' && sec.variant === 'image' && !hasPhotos) sec.variant = 'split';
-  const state: WorkspaceState = { plan, pages, images, components, dropped: [...dropped], meta };
+  // AI features: reuse prepared content unless the requested features changed.
+  let ai = existing?.ai;
+  const sameAi = existing && existing.plan.ai_features.join() === plan.ai_features.join();
+  if (!plan.ai_features.length) ai = AI_DISABLED;
+  else if (!ai || !sameAi) {
+    await blog.add('ai', 'info', `Writing AI features: ${plan.ai_features.join(', ')}`);
+    try {
+      ai = await writeAiContent(ctx, run, plan, jobPost, (m) => blog.add('ai', 'info', m));
+      await blog.add('ai', 'success', `AI ready: ${ai.features.join(', ') || 'none'} (${ai.answers.length} fallback answers)`);
+    } catch (err) {
+      ai = AI_DISABLED;
+      await blog.add('ai', 'warn', `AI content failed, AI sections removed: ${(err as Error).message}`);
+    }
+  }
+  // Drop AI sections whose feature could not be prepared.
+  for (const p of pages) p.sections = p.sections.filter((s) => !AI_KIND_FEATURE[s.kind] || (ai!.enabled && ai!.features.includes(AI_KIND_FEATURE[s.kind]!)));
+  const state: WorkspaceState = { plan, pages, images, components, dropped: [...dropped], meta, ai };
   writeSiteFiles(ws, state);
   return state;
 }

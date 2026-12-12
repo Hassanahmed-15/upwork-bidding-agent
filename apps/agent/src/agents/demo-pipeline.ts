@@ -13,7 +13,7 @@ import type { DemoPlan, JobStatus } from '@uba/shared';
 import type { JobBundle } from '../core/api';
 import { activity, dashboardLink, withRun, type AgentContext, type RunHandle } from '../core/context';
 import { errorMessage, logger } from '../core/log';
-import { assertNoSecrets, BuildLog, buildWithRepairs, cleanWorkspace, demoSlug, generateSite, prepareWorkspace, readState, writeSiteFiles } from '../demo/builder';
+import { assertNoSecrets, BuildLog, buildWithRepairs, cleanWorkspace, demoSlug, generateSite, prepareWorkspace, readState, siteUsesAi, writeSiteFiles } from '../demo/builder';
 import { componentName, generateComponent } from '../demo/custom-components';
 import { generatedArt } from '../demo/images';
 import { usableBrand } from '../demo/theme';
@@ -296,7 +296,7 @@ async function deploy(ctx: AgentContext, demoId: string, ws: string, project: st
     const maxAttempts = 1 + ctx.prefs.usage_limits.max_deploy_fix_attempts;
     let outcome = null as Awaited<ReturnType<typeof deployWithWrangler>> | null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      outcome = await deployWithWrangler(ctx.cfg, ws, project, { sha: commitSha, message: `Demo deploy ${new Date().toISOString()}` });
+      outcome = await deployWithWrangler(ctx.cfg, ws, project, { sha: commitSha, message: `Demo deploy ${new Date().toISOString()}` }, { ai: siteUsesAi(ws) });
       if (outcome.ok) break;
       const kind = outcome.errorKind ?? classifyWranglerError(outcome.output);
       await blog.add('deploy', 'warn', `Deploy attempt ${attempt}/${maxAttempts} failed (${kind})`, outcome.output);

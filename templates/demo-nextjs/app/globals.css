@@ -91,3 +91,9 @@ dd {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+/* Text boxes inside a focus-styled wrapper (AI chat input) show the wrapper's border instead of a second ring. */
+.ai-input:focus-visible {
+  outline: none;
+}
+

@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
 import './globals.css';
-import { site } from '@/lib/content';
+import { aiOn, site } from '@/lib/content';
+import { ChatLauncher } from '@/components/blocks/ai';
 import { Navbar } from '@/components/site/Navbar';
 import { Footer } from '@/components/site/Footer';
 
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
         <Footer />
+        {aiOn('chat_assistant') && <ChatLauncher />}
       </body>
     </html>
   );
